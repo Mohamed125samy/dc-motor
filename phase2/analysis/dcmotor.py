@@ -392,3 +392,65 @@ def run_performance_matrix(gains: PIDGains, plant="linear", t_hold=3.0,
         met = step_metrics(res.t[sel], res.y[sel], th0, th1, tk, min_band=1.0 / ks)
         results.append((th0, th1, res, met))
     return results
+
+
+# ---------------------------------------------------------------------------
+# Data-driven driver/motor model fitted to the Phase 1 open-loop logs
+# ---------------------------------------------------------------------------
+PHASE1_DIR = __import__("pathlib").Path(__file__).resolve().parents[2] / "phase1"
+PHASE1_LOGS = ("est1", "est2", "val1", "val2")
+
+
+def load_phase1_log(name: str):
+    """Return (t_since_step [s], theta [rad], pwm) of a Phase 1 CSV log."""
+    a = np.genfromtxt(PHASE1_DIR / f"{name}.csv", delimiter=",", skip_header=1)
+    t, pwm, ang = a[:, 0], a[:, 1], a[:, 2]
+    t0 = t[np.argmax(pwm > 0)]
+    return t - t0, np.deg2rad(ang), float(pwm.max())
+
+
+def hw_like_open_loop(params, pwm, tt):
+    """Open-loop angle [rad] of the average-current model for a constant PWM step."""
+    A, wmax, c = params
+    D = pwm / 255.0
+    tau = 1.0 / (A * D)
+    wss = wmax - c / (A * D)
+    s = np.clip(tt, 0, None)
+    return wss * (s - tau * (1 - np.exp(-s / tau)))
+
+
+def fit_hw_like_model(fit_on=("est1", "val2")):
+    """Least-squares fit of  d(omega)/dt = A D (w_max - omega) - c  to the logs.
+
+    Fitted on the two boundary steps (PWM 120 and 230, as in the Phase 1
+    report) and validated on the other two.  Returns (params, report) where
+    report[name] = (pwm, rmse_rad, fit_pct, used_for_fit).
+    """
+    from scipy.optimize import least_squares
+    logs = {n: load_phase1_log(n) for n in PHASE1_LOGS}
+
+    def resid(p):
+        r = []
+        for n in fit_on:
+            tt, th, pw = logs[n]
+            msk = tt >= 0
+            r.append(hw_like_open_loop(p, pw, tt[msk]) - th[msk])
+        return np.concatenate(r)
+
+    sol = least_squares(resid, [16.0, 24.0, 70.0], bounds=([1, 5, 0], [100, 100, 500]))
+    rep = {}
+    for n, (tt, th, pw) in logs.items():
+        msk = tt >= 0
+        e = hw_like_open_loop(sol.x, pw, tt[msk]) - th[msk]
+        rmse = float(np.sqrt(np.mean(e ** 2)))
+        fit = float(100 * (1 - np.linalg.norm(e) / np.linalg.norm(th[msk] - th[msk].mean())))
+        rep[n] = (pw, rmse, fit, n in fit_on)
+    return tuple(sol.x), rep
+
+
+def phase1_linear_open_loop(pwm, tt):
+    """Open-loop angle [rad] of the Phase 1 linear model (dead zone, Kdr, b/(s(s+a)))."""
+    v = KDR * dead_zone(pwm)
+    w_inf = B_GAIN * v / A_POLE
+    s = np.clip(tt, 0, None)
+    return w_inf * (s - (1 - np.exp(-A_POLE * s)) / A_POLE)

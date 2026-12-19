@@ -40,7 +40,7 @@ if ~isempty(cp)
     wn = abs(cp(1)); zeta = -real(cp(1))/wn;
     fprintf('  complex pair: wn = %.2f rad/s, zeta = %.3f\n', wn, zeta);
 end
-fprintf('  DC gain T(0) = %.4f (type-1 loop: zero steady-state error to a step)\n', dcgain(T_id));
+fprintf('  DC gain T(0) = %.4f (plant integrator + PID integrator: type-2 loop, zero steady-state error to a step)\n', dcgain(T_id));
 
 %% 3b. With the derivative filter N (as implemented in the block and on the Arduino)
 T = feedback(C*G, 1);
