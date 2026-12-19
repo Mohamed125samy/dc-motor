@@ -545,6 +545,7 @@ function stepMetrics(t, y, th0, th1, tStep, bandPct = 2, minBand = 0, tail = 0.3
   return { os, ts, tr, tp: os > 0 ? tt[kp] : NaN, ess, band, peak: yy[kp] };
 }
 const fmt = (x, d = 2) => (x === null || x === undefined || !isFinite(x)) ? "—" : x.toFixed(d);
+const fmtCsv = (x, d = 3) => (x === null || x === undefined || !isFinite(x)) ? "NaN" : x.toFixed(d);
 
 /* =========================================================================
    Test runner (performance matrix and tuning trials)
@@ -691,7 +692,7 @@ function exportMatrix() {
   const M = S.matrix; if (!M) return;
   let s = `# DC motor PID - performance matrix test\n# source: ${srcTag(M.demo)}\n# exported: ${new Date().toISOString()}\n` + cfgComment(M.gains);
   s += `# hold_s=${M.hold} band_pct=${M.bandPct}\n# metrics: step,OS_pct,ts_s,tr_s,tp_s,ess_deg\n`;
-  for (const r of M.results) s += `# ${r.a}->${r.b},${fmt(r.m.os, 2)},${fmt(r.m.ts, 3)},${fmt(r.m.tr, 3)},${fmt(r.m.tp, 3)},${fmt(r.m.ess, 3)}\n`;
+  for (const r of M.results) s += `# ${r.a}->${r.b},${fmtCsv(r.m.os, 2)},${fmtCsv(r.m.ts)},${fmtCsv(r.m.tr)},${fmtCsv(r.m.tp)},${fmtCsv(r.m.ess)}\n`;
   s += "step,theta0_deg,theta1_deg,t_since_step_s,setpoint_deg,angle_deg,pwm,u_pid\n";
   M.results.forEach((r, k) => {
     for (let i = 0; i < r.data.t.length; i++) s += `${k + 1},${r.a},${r.b},${(r.data.t[i] - r.tStep).toFixed(3)},${r.data.sp[i]},${r.data.ang[i]},${r.data.pwm[i]},${r.data.u[i]}\n`;
@@ -700,7 +701,7 @@ function exportMatrix() {
 }
 function exportTrials() {
   let s = `# DC motor PID - tuning trials\n# exported: ${new Date().toISOString()}\n# metrics: trial,source,Kp,Ki,Kd,N,comp_fwd,comp_rev,theta0,theta1,OS_pct,tr_s,ts_s,ess_deg\n`;
-  for (const tr of S.trials) { const g = tr.gains, m = tr.m; s += `# ${tr.n},${tr.demo ? "SIMULATED" : "hardware"},${g.kp},${g.ki},${g.kd},${g.n},${g.dzf},${g.dzr},${tr.a},${tr.b},${fmt(m.os, 2)},${fmt(m.tr, 3)},${fmt(m.ts, 3)},${fmt(m.ess, 3)}\n`; }
+  for (const tr of S.trials) { const g = tr.gains, m = tr.m; s += `# ${tr.n},${tr.demo ? "SIMULATED" : "hardware"},${g.kp},${g.ki},${g.kd},${g.n},${g.dzf},${g.dzr},${tr.a},${tr.b},${fmtCsv(m.os, 2)},${fmtCsv(m.tr)},${fmtCsv(m.ts)},${fmtCsv(m.ess)}\n`; }
   s += "trial,Kp,Ki,Kd,comp_fwd,comp_rev,theta0_deg,theta1_deg,t_since_step_s,setpoint_deg,angle_deg,pwm\n";
   for (const tr of S.trials) { const g = tr.gains; for (let i = 0; i < tr.data.t.length; i++) s += `${tr.n},${g.kp},${g.ki},${g.kd},${g.dzf},${g.dzr},${tr.a},${tr.b},${(tr.data.t[i] - tr.tStep).toFixed(3)},${tr.data.sp[i]},${tr.data.ang[i]},${tr.data.pwm[i]}\n`; }
   download(`${S.trials.some((t) => t.demo) ? "SIM_" : ""}trials_${stamp()}.csv`, s);
