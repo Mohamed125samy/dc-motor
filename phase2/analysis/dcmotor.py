@@ -310,7 +310,7 @@ class StepMetrics:
     os_pct: float      # percent overshoot
     ts: float          # settling time [s] (2 % band, at least one encoder count)
     tr: float          # 10-90 % rise time [s]
-    tp: float          # peak time [s]
+    tp: float          # peak time [s] (nan when there is no overshoot)
     ess: float         # steady-state error r - y_final [deg]
     band: float        # settling band used [deg]
 
@@ -335,7 +335,7 @@ def step_metrics(t, y, theta0, theta1, t_step, band_pct=2.0, min_band=0.0,
     over = sgn * (yy - theta1)
     os_pct = max(0.0, over.max()) / mag * 100.0 if mag > 0 else 0.0
     kp = int(np.argmax(over))
-    tp = tt[kp]
+    tp = tt[kp] if os_pct > 0 else float("nan")    # peak time only defined with overshoot
     band = max(band_pct / 100.0 * mag, min_band)
     outside = np.abs(yy - theta1) > band + 1e-9
     if outside.any():

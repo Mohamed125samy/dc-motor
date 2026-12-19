@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DC Motor Position Control – PID GUI</title>
+<!--
+  CSE 481 / CSE 371 – Phase 2 GUI
+  Sends the set-point (0–180 deg) and PID gains to the Arduino running
+  phase2/arduino/dc_motor_pid/dc_motor_pid.ino over USB serial (Web Serial API,
+  115200 baud), plots the live response, runs the performance-matrix and tuning
+  step tests, computes OS %, ts, tr, ess and exports CSV / LaTeX.
+
+  Open this file in Google Chrome or Microsoft Edge (desktop). No install, no internet.
+  If the Connect button reports that Web Serial is unavailable, serve the folder:
+      python -m http.server 8000      then open  http://localhost:8000/motor_gui.html
+-->
+<style>
+  :root {
+    --navy: #0d3b66; --navy2: #164e85; --orange: #e8811a; --bg: #eef2f6; --card: #ffffff;
+    --text: #1b2631; --muted: #5a6877; --line: #d5dce4; --good: #1b7f3b; --bad: #b3261e;
+    --sp: #e8811a; --ang: #0d3b66; --pwm: #6b4fa0; --ui: #2b6cb0;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", Arial, sans-serif; }
+  header { background: var(--navy); color: #fff; padding: 10px 18px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; letter-spacing: .2px; }
+  header .sub { color: #b9cde3; font-size: 12px; }
+  header .spacer { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #ffffff22; }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #9aa7b4; }
+  .pill.on .dot { background: #4cd17b; } .pill.demo { background: #b3261e; } .pill.demo .dot { background: #ffd2cc; }
+  button { font: inherit; border: 1px solid var(--line); background: #fff; color: var(--text); border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--ui); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.primary { background: var(--ui); border-color: var(--ui); color: #fff; }
+  button.accent { background: var(--orange); border-color: var(--orange); color: #fff; }
+  button.danger { color: var(--bad); border-color: #e7b7b3; }
+  header button { border-color: #ffffff55; background: #ffffff14; color: #fff; }
+  header button.primary { background: var(--orange); border-color: var(--orange); }
+  main { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 14px; padding: 14px; max-width: 1500px; margin: 0 auto; }
+  main > section, .right-top > div { min-width: 0; }
+  @media (max-width: 980px) { main { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--navy); margin: 0 0 10px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  label { color: var(--muted); font-size: 12px; }
+  input[type=number], select { font: inherit; width: 78px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  input[type=range] { width: 100%; accent-color: var(--orange); }
+  .field { display: flex; flex-direction: column; gap: 2px; }
+  .sp-big { font-size: 34px; font-weight: 700; color: var(--orange); font-variant-numeric: tabular-nums; }
+  .quick button { padding: 4px 9px; }
+  .kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .kv div { background: #f6f8fb; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  .kv b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .kv span { color: var(--muted); font-size: 11px; }
+  .note { color: var(--muted); font-size: 12px; }
+  .warn { color: var(--bad); font-size: 12px; font-weight: 600; }
+  .right-top { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 1250px) { .right-top { grid-template-columns: minmax(0, 1fr); } }
+  canvas { width: 100%; max-width: 100%; display: block; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { border-bottom: 1px solid var(--line); padding: 5px 6px; text-align: right; font-size: 13px; }
+  th { color: var(--navy); font-weight: 600; background: #f6f8fb; }
+  th:first-child, td:first-child { text-align: left; }
+  .ok { color: var(--good); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; }
+  #log { height: 110px; overflow: auto; background: #0f1c2b; color: #cfe3f7; font: 12px/1.35 Consolas, "Liberation Mono", monospace; padding: 8px; border-radius: 8px; white-space: pre-wrap; }
+  .progress { height: 6px; background: #e3e8ef; border-radius: 4px; overflow: hidden; margin: 6px 0 2px; }
+  .progress > div { height: 100%; width: 0; background: var(--orange); transition: width .2s; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+  .legend i { display: inline-block; width: 16px; height: 3px; vertical-align: middle; margin-right: 5px; }
+  .demo-banner { display: none; background: #fdecea; color: var(--bad); border: 1px solid #f3c2bd; border-radius: 8px; padding: 6px 10px; font-weight: 600; font-size: 12px; margin-bottom: 10px; }
+  body.demo .demo-banner { display: block; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+  .tabs button.active { background: var(--navy); border-color: var(--navy); color: #fff; }
+  dialog { border: 1px solid var(--line); border-radius: 10px; max-width: 760px; width: 90%; }
+  dialog textarea { width: 100%; height: 220px; font: 12px Consolas, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>DC Motor Position Control — PID</h1>
+    <div class="sub">CSE 481 / CSE 371 · Phase 2 · Arduino + L298N + encoder · set-point 0–180°</div>
+  </div>
+  <div class="spacer"></div>
+  <span id="connPill" class="pill"><span class="dot"></span><span id="connText">Disconnected</span></span>
+  <button id="btnConnect" class="primary">Connect Arduino</button>
+  <button id="btnDemo" title="Run against a simulated motor (no hardware). Data are marked as SIMULATED.">Demo (no hardware)</button>
+  <button id="btnDisconnect" disabled>Disconnect</button>
+</header>
+
+<main>
+  <!-- ====================== LEFT COLUMN: CONTROLS ====================== -->
+  <section>
+    <div class="card">
+      <div class="demo-banner">DEMO MODE — simulated motor, not hardware data. Exported files are marked “SIMULATED”.</div>
+      <h2>Set-point</h2>
+      <div class="row" style="justify-content:space-between">
+        <div class="sp-big"><span id="spBig">0.0</span>°</div>
+        <div class="field" style="text-align:right">
+          <label>Arduino set-point (echo)</label>
+          <b id="spEcho">—</b>
+        </div>
+      </div>
+      <input id="spSlider" type="range" min="0" max="180" step="0.5" value="0" aria-label="Set-point slider">
+      <div class="row">
+        <div class="field"><label for="spInput">Degrees (0–180)</label>
+          <input id="spInput" type="number" min="0" max="180" step="0.5" value="0"></div>
+        <button id="btnSend" class="accent" style="align-self:flex-end">Send set-point</button>
+        <label style="align-self:flex-end"><input id="chkLive" type="checkbox" checked> send while sliding</label>
+      </div>
+      <div class="row quick" id="quick"></div>
+    </div>
+
+    <div class="card">
+      <h2>Controller</h2>
+      <div class="row">
+        <div class="field"><label for="kp">Kp [PWM/°]</label><input id="kp" type="number" step="0.1" min="0" value="9"></div>
+        <div class="field"><label for="ki">Ki [PWM/(°·s)]</label><input id="ki" type="number" step="0.5" min="0" value="5"></div>
+        <div class="field"><label for="kd">Kd [PWM·s/°]</label><input id="kd" type="number" step="0.01" min="0" value="0.28"></div>
+        <div class="field"><label for="nf">N [rad/s]</label><input id="nf" type="number" step="10" min="1" value="250"></div>
+      </div>
+      <div class="row">
+        <button id="btnGains" class="primary">Apply gains</button>
+        <select id="preset" aria-label="Gain preset" style="width:auto">
+          <option value="">Presets…</option>
+          <option value="9,0,0,250,0,0">Trial 1 · P only</option>
+          <option value="9,0,0.28,250,0,0">Trial 2 · PD</option>
+          <option value="9,5,0.28,250,0,0">Trial 3 · PID (no compensation)</option>
+          <option value="9,5,0.28,250,50,40">Trial 4 · PID + dead-zone comp. (final)</option>
+        </select>
+      </div>
+      <div class="row">
+        <div class="field"><label for="dzf">Dead-zone comp. fwd [PWM]</label><input id="dzf" type="number" step="1" min="0" max="199" value="50"></div>
+        <div class="field"><label for="dzr">rev [PWM]</label><input id="dzr" type="number" step="1" min="0" max="199" value="40"></div>
+        <button id="btnComp" style="align-self:flex-end">Apply comp.</button>
+      </div>
+      <div class="row">
+        <button id="btnEnable">Disable motor</button>
+        <button id="btnZero" title="Make the current shaft position 0° (do this with the pointer on the protractor's 0° mark)">Set zero here</button>
+        <button id="btnBreak" title="Slow open-loop PWM ramp; reports the forward / reverse breakaway PWM">Breakaway test</button>
+      </div>
+      <div class="note" id="activeCfg">Active on Arduino: —</div>
+      <div class="note" style="margin-top:4px">Zeroing: <i>Disable motor</i> → turn the pointer by hand to 0° → <i>Set zero here</i> → <i>Enable motor</i>.</div>
+    </div>
+
+    <div class="card">
+      <h2>Step tests</h2>
+      <div class="tabs"><button id="tabMatrix" class="active">Performance matrix</button><button id="tabTrial">Tuning trial</button></div>
+      <div id="paneMatrix">
+        <div class="note">Runs 0°→45°, 45°→90°, 90°→180°, 180°→30° automatically (motor first moved to 0°).</div>
+        <div class="row" style="margin-top:6px">
+          <div class="field"><label for="hold">Hold per step [s]</label><input id="hold" type="number" min="1" max="20" step="0.5" value="3"></div>
+          <div class="field"><label for="band">Settling band [%]</label><input id="band" type="number" min="0.5" max="10" step="0.5" value="2"></div>
+          <button id="btnMatrix" class="accent" style="align-self:flex-end">Run matrix test</button>
+        </div>
+      </div>
+      <div id="paneTrial" style="display:none">
+        <div class="note">One step with the gains currently active on the Arduino. Results are added to the trials table.</div>
+        <div class="row" style="margin-top:6px">
+          <div class="field"><label for="trFrom">From [°]</label><input id="trFrom" type="number" min="0" max="180" value="0"></div>
+          <div class="field"><label for="trTo">To [°]</label><input id="trTo" type="number" min="0" max="180" value="90"></div>
+          <div class="field"><label for="trDur">Record [s]</label><input id="trDur" type="number" min="1" max="20" step="0.5" value="3"></div>
+          <button id="btnTrial" class="accent" style="align-self:flex-end">Run trial</button>
+        </div>
+      </div>
+      <div class="progress"><div id="prog"></div></div>
+      <div class="row"><span class="note" id="testStatus">Idle.</span><span style="flex:1"></span><button id="btnAbort" class="danger" disabled>Abort</button></div>
+    </div>
+
+    <div class="card">
+      <h2>Serial log</h2>
+      <div id="log" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <!-- ====================== RIGHT COLUMN: DISPLAYS ====================== -->
+  <section>
+    <div class="right-top">
+      <div class="card">
+        <h2>Pointer (visual sensor)</h2>
+        <svg id="dial" viewBox="0 0 360 210" role="img" aria-label="Protractor dial showing set-point and pointer angle"></svg>
+        <div class="row" style="justify-content:space-between;margin:0">
+          <label><input id="chkMirror" type="checkbox"> mirror (0° on the left)</label>
+          <span class="legend" style="margin:0"><span><i style="background:var(--sp)"></i>set-point</span><span><i style="background:var(--ang)"></i>pointer</span></span>
+        </div>
+        <div class="kv" style="margin-top:8px">
+          <div><span>Angle θ</span><b id="vAng">—</b></div>
+          <div><span>Error e</span><b id="vErr">—</b></div>
+          <div><span>PWM</span><b id="vPwm">—</b></div>
+          <div><span>PID output u</span><b id="vU">—</b></div>
+          <div><span>Integral term</span><b id="vI">—</b></div>
+          <div><span>Samples</span><b id="vN">0</b></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Live response</h2>
+        <canvas id="chartAng" height="250"></canvas>
+        <div class="legend"><span><i style="background:var(--sp)"></i>set-point r(t)</span><span><i style="background:var(--ang)"></i>angle θ(t)</span>
+          <span style="flex:1"></span>
+          <label>window <select id="win" style="width:auto"><option>5</option><option selected>10</option><option>20</option><option>60</option></select> s</label>
+          <label><input id="chkPause" type="checkbox"> pause</label></div>
+        <canvas id="chartPwm" height="110" style="margin-top:6px"></canvas>
+        <div class="legend"><span><i style="background:var(--pwm)"></i>PWM command</span><span><i style="background:#9aa7b4"></i>PID output u</span>
+          <span style="flex:1"></span><button id="btnExportRaw">Export raw log (CSV)</button><button id="btnClear">Clear</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Performance matrix (hardware)</h2>
+      <table id="tblMatrix">
+        <thead><tr><th>Step test</th><th>OS [%]</th><th>t<sub>s</sub> [s]</th><th>t<sub>r</sub> [s]</th><th>t<sub>p</sub> [s]</th><th>e<sub>ss</sub> [°]</th><th>Peak [°]</th></tr></thead>
+        <tbody><tr><td colspan="7" class="note" style="text-align:left">Run the matrix test to fill this table.</td></tr></tbody>
+      </table>
+      <div class="row" style="margin-top:8px">
+        <span class="note" id="matrixInfo"></span><span style="flex:1"></span>
+        <button id="btnExportMatrix" disabled>Export matrix data (CSV)</button>
+        <button id="btnLatexMatrix" disabled>Copy LaTeX rows</button>
+      </div>
+      <canvas id="chartMatrix" height="230"></canvas>
+    </div>
+
+    <div class="card">
+      <h2>Tuning trials</h2>
+      <table id="tblTrials">
+        <thead><tr><th>#</th><th>Kp</th><th>Ki</th><th>Kd</th><th>comp.</th><th>step</th><th>OS [%]</th><th>t<sub>r</sub> [s]</th><th>t<sub>s</sub> [s]</th><th>e<sub>ss</sub> [°]</th></tr></thead>
+        <tbody><tr><td colspan="10" class="note" style="text-align:left">No trials yet.</td></tr></tbody>
+      </table>
+      <div class="row" style="margin-top:8px"><span style="flex:1"></span>
+        <button id="btnExportTrials" disabled>Export trials (CSV)</button>
+        <button id="btnLatexTrials" disabled>Copy LaTeX rows</button>
+        <button id="btnClearTrials">Clear trials</button></div>
+      <canvas id="chartTrials" height="230"></canvas>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <h3 style="margin-top:0">Copy this text</h3>
+  <textarea id="dlgText" readonly></textarea>
+  <div class="row" style="justify-content:flex-end;margin-top:8px"><button id="dlgClose">Close</button></div>
+</dialog>
+
+<script>
+"use strict";
+/* =========================================================================
+   Constants shared with the firmware and the simulation
+   ========================================================================= */
+const BAUD = 115200;
+const MATRIX_STEPS = [[0, 45], [45, 90], [90, 180], [180, 30]];
+const TRIAL_COLORS = ["#0d3b66", "#e8811a", "#1b7f3b", "#b3261e", "#6b4fa0", "#2b8a99", "#8a6d1b", "#555"];
+const $ = (id) => document.getElementById(id);
+
+/* =========================================================================
+   Application state
+   ========================================================================= */
+const S = {
+  transport: null, demo: false, connected: false, ready: false,
+  cfg: null,                     // last I-line: {kp,ki,kd,n,dzf,dzr,ts,cpr,dec,en,sp}
+  data: { t: [], sp: [], ang: [], pwm: [], u: [], i: [] },   // whole session (t in s)
+  tOffset: 0, lastT: -1,
+  listeners: [],                 // functions called on every telemetry sample
+  test: null,                    // running test {kind, abort}
+  matrix: null,                  // last matrix result
+  trials: [],
+  startedAt: new Date(),
+};
+
+/* =========================================================================
+   Logging
+   ========================================================================= */
+function log(msg, cls) {
+  const el = $("log");
+  const line = document.createElement("div");
+  line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  if (cls) line.style.color = cls;
+  el.appendChild(line);
+  while (el.childNodes.length > 300) el.removeChild(el.firstChild);
+  el.scrollTop = el.scrollHeight;
+}
+
+/* =========================================================================
+   Transports: Web Serial (real Arduino) and Demo (simulated Arduino)
+   Both deliver text lines to handleLine() and accept text commands.
+   ========================================================================= */
+class SerialTransport {
+  constructor(onLine, onClose) { this.onLine = onLine; this.onClose = onClose; this.port = null; this.reader = null; this.keep = true; }
+  async open() {
+    if (!("serial" in navigator)) throw new Error("Web Serial is not available. Use Chrome or Edge on a desktop computer (serve the page from http://localhost if opened from a file).");
+    this.port = await navigator.serial.requestPort({});
+    await this.port.open({ baudRate: BAUD });
+    this.encoder = new TextEncoder();
+    this.readLoop();
+  }
+  async readLoop() {
+    const decoder = new TextDecoder();
+    let buf = "";
+    try {
+      while (this.keep && this.port && this.port.readable) {
+        this.reader = this.port.readable.getReader();
+        try {
+          for (;;) {
+            const { value, done } = await this.reader.read();
+            if (done) break;
+            buf += decoder.decode(value, { stream: true });
+            let k;
+            while ((k = buf.indexOf("\n")) >= 0) {
+              const line = buf.slice(0, k).replace(/\r$/, "");
+              buf = buf.slice(k + 1);
+              if (line.length) this.onLine(line);
+            }
+            if (buf.length > 4096) buf = "";
+          }
+        } finally { this.reader.releaseLock(); this.reader = null; }
+      }
+    } catch (e) { log("Serial read error: " + e.message, "#ff9a8a"); }
+    if (this.keep) this.onClose();
+  }
+  async write(text) {
+    if (!this.port || !this.port.writable) return;
+    const w = this.port.writable.getWriter();
+    try { await w.write(this.encoder.encode(text + "\n")); } finally { w.releaseLock(); }
+  }
+  async close() {
+    this.keep = false;
+    try { if (this.reader) await this.reader.cancel(); } catch (e) {}
+    try { await this.port.close(); } catch (e) {}
+  }
+}
+
+/* ----- Demo: JavaScript port of dc_motor_pid.ino driving the data-driven motor model
+         (phase2/analysis/dcmotor.py HwLikeMotor). Same text protocol as the board. ----- */
+class DemoTransport {
+  constructor(onLine, onClose) { this.onLine = onLine; this.onClose = onClose; this.timer = null; }
+  async open() {
+    const fw = this.fw = {
+      KS: 1496 / 360, kp: 9, ki: 5, kd: 0.28, n: 250, dzf: 50, dzr: 40, TS: 0.01,
+      count: 0, spDeg: 0, spCnt: 0, iTerm: 0, dTerm: 0, ePrev: 0, uPid: 0, pwm: 0,
+      enabled: true, streaming: true, tick: 0,
+    };
+    // plant (output shaft), fitted to the Phase 1 open-loop logs
+    this.p = { A: 16.47, wmax: 24.47, c: 74.0, brkF: 55, brkR: 45, kinR: 45 / 55, th: 0, w: 0 };
+    this.t0 = performance.now(); this.ticksDone = 0;
+    setTimeout(() => { this.emit("READY,dc_motor_pid,1.0 (DEMO)"); this.info(); }, 300);
+    this.timer = setInterval(() => this.run(), 10);
+  }
+  emit(s) { this.onLine(s); }
+  roundHA(x) { return x >= 0 ? Math.floor(x + 0.5) : -Math.floor(-x + 0.5); }
+  info() {
+    const f = this.fw;
+    this.emit(`I,${f.kp.toFixed(4)},${f.ki.toFixed(4)},${f.kd.toFixed(4)},${f.n.toFixed(1)},${f.dzf.toFixed(1)},${f.dzr.toFixed(1)},10,1496,4,${f.enabled ? 1 : 0},${f.spDeg.toFixed(2)}`);
+  }
+  plantAdvance(pwm, h) {
+    const p = this.p, D = pwm / 255, sf = p.brkF / 255 * p.A * p.wmax, sr = p.brkR / 255 * p.A * p.wmax;
+    const cf = p.c, cr = p.c * p.kinR, nsub = Math.max(1, Math.round(h / 1e-4)), dt = h / nsub;
+    for (let k = 0; k < nsub; k++) {
+      const drive = D !== 0 ? p.A * Math.abs(D) * (p.wmax * Math.sign(D) - p.w) : 0;
+      let acc;
+      if (p.w === 0) {
+        if (drive > sf) acc = drive - cf; else if (drive < -sr) acc = drive + cr; else continue;
+      } else acc = drive - (p.w > 0 ? cf : -cr);
+      const wn = p.w + acc * dt;
+      if (p.w !== 0 && wn * p.w < 0) { p.th += 0.5 * p.w * dt; p.w = 0; continue; }
+      p.th += 0.5 * (p.w + wn) * dt; p.w = wn;
+    }
+    this.fw.count = this.roundHA(p.th * 180 / Math.PI * this.fw.KS) - (this.zeroOffset || 0);
+  }
+  resetCtl(e) { const f = this.fw; f.iTerm = 0; f.dTerm = 0; f.ePrev = e; f.uPid = 0; }
+  err() { return (this.fw.spCnt - this.fw.count) / this.fw.KS; }
+  pidUpdate(e) {
+    const f = this.fw, p = f.kp * e;
+    const d = (f.dTerm + f.kd * f.n * (e - f.ePrev)) / (1 + f.n * f.TS);
+    const uPre = p + f.iTerm + d, uMax = 255 - f.dzf, uMin = -(255 - f.dzr);
+    const u = Math.min(Math.max(uPre, uMin), uMax);
+    const clamp = (u !== uPre) && (e * uPre > 0);
+    if (!clamp) f.iTerm += f.ki * f.TS * e;
+    f.dTerm = d; f.ePrev = e; f.uPid = u;
+    let cmd = u > 0 ? u + f.dzf : (u < 0 ? u - f.dzr : 0);
+    cmd = Math.min(Math.max(cmd, -255), 255);
+    return this.roundHA(cmd);
+  }
+  step() {
+    const f = this.fw;
+    f.tick++;
+    const e = this.err();
+    if (f.enabled) f.pwm = this.pidUpdate(e); else { f.pwm = 0; this.resetCtl(e); }
+    if (f.streaming) this.emit(`D,${f.tick * 10},${f.spDeg.toFixed(2)},${(f.count / f.KS).toFixed(2)},${f.pwm},${f.uPid.toFixed(1)},${f.iTerm.toFixed(1)}`);
+    this.plantAdvance(f.pwm, f.TS);
+  }
+  run() {
+    const due = Math.floor((performance.now() - this.t0) / 10);
+    let n = 0;
+    while (this.ticksDone < due && n < 50) { this.step(); this.ticksDone++; n++; }
+    if (this.ticksDone < due) this.ticksDone = due;   // tab was throttled: skip ahead
+  }
+  breakaway(dir) {
+    const c0 = this.fw.count;
+    for (let pwm = 0; pwm <= 150; pwm++) {
+      for (let k = 0; k < 40; k++) { this.plantAdvance(dir * pwm, 0.001); if (Math.abs(this.fw.count - c0) >= 3) return pwm; }
+    }
+    return -1;
+  }
+  async write(text) {
+    const f = this.fw, cmd = text.trim();
+    if (!cmd) return;
+    const nums = cmd.slice(1).split(",").map((s) => s.trim()).filter((s) => s.length).map(Number);
+    switch (cmd[0].toUpperCase()) {
+      case "S": if (nums.length >= 1 && isFinite(nums[0])) { f.spDeg = Math.min(Math.max(nums[0], 0), 180); f.spCnt = this.roundHA(f.spDeg * f.KS); } else this.emit("E,usage S<deg>"); break;
+      case "K": if (nums.length >= 3 && nums.slice(0, 3).every((v) => v >= 0)) { [f.kp, f.ki, f.kd] = nums; if (nums.length >= 4 && nums[3] > 0) f.n = nums[3]; this.info(); } else this.emit("E,usage K<kp>,<ki>,<kd>[,<N>]"); break;
+      case "C": if (nums.length >= 2 && nums[0] >= 0 && nums[1] >= 0 && nums[0] < 200 && nums[1] < 200) { f.dzf = nums[0]; f.dzr = nums[1]; this.info(); } else this.emit("E,usage C<fwd>,<rev>"); break;
+      case "E": if (cmd[1] === "1") { this.resetCtl(this.err()); f.enabled = true; } else if (cmd[1] === "0") { f.enabled = false; } this.info(); break;
+      case "Z": this.zeroOffset = (this.zeroOffset || 0) + f.count; f.count = 0; f.spDeg = 0; f.spCnt = 0; this.resetCtl(0); this.info(); break;
+      case "T": f.streaming = cmd[1] !== "0"; break;
+      case "B": { const en = f.enabled; f.enabled = false; const a = this.breakaway(1); const b = this.breakaway(-1); this.emit(`B,${a},${b}`);
+        f.spDeg = f.count / f.KS; f.spCnt = f.count; this.resetCtl(this.err()); f.enabled = en; break; }
+      case "?": this.info(); break;
+      default: this.emit("E,unknown command: " + cmd);
+    }
+  }
+  async close() { clearInterval(this.timer); }
+}
+
+/* =========================================================================
+   Protocol handling
+   ========================================================================= */
+function handleLine(line) {
+  const parts = line.split(",");
+  switch (parts[0]) {
+    case "D": {
+      if (parts.length < 7) return;
+      const v = parts.slice(1).map(Number);
+      if (v.some((x) => !isFinite(x))) return;
+      let t = v[0] / 1000;
+      if (t + S.tOffset < S.lastT - 0.5) {            // Arduino was reset: continue the time axis
+        S.tOffset = S.lastT + 0.01 - t;
+        log("Time base restarted (Arduino reset).");
+      }
+      t += S.tOffset; S.lastT = t;
+      const d = S.data;
+      d.t.push(t); d.sp.push(v[1]); d.ang.push(v[2]); d.pwm.push(v[3]); d.u.push(v[4]); d.i.push(v[5]);
+      if (d.t.length > 400000) for (const k in d) d[k].splice(0, 100000);
+      for (const fn of S.listeners.slice()) fn(t, v[1], v[2], v[3]);
+      needsDraw = true;
+      break;
+    }
+    case "I": {
+      const v = parts.slice(1).map(Number);
+      S.cfg = { kp: v[0], ki: v[1], kd: v[2], n: v[3], dzf: v[4], dzr: v[5], ts: v[6], cpr: v[7], dec: v[8], en: v[9] === 1, sp: v[10] };
+      if (!S.ready) { S.ready = true; fillInputsFromCfg(); }
+      updateCfgView();
+      break;
+    }
+    case "READY": log("Arduino: " + line, "#9fe7b4"); S.ready = false; break;
+    case "B": log(`Breakaway test: forward PWM = ${parts[1]}, reverse PWM = ${parts[2]}  →  suggested compensation ≈ ${Math.round(0.9 * Number(parts[1]))} / ${Math.round(0.9 * Number(parts[2]))}`, "#ffd27a"); break;
+    case "E": log("Arduino error: " + parts.slice(1).join(","), "#ff9a8a"); break;
+    default: log("« " + line);
+  }
+}
+
+async function send(cmd) {
+  if (!S.transport) { log("Not connected."); return; }
+  log("» " + cmd, "#9cc4ff");
+  await S.transport.write(cmd);
+}
+
+/* =========================================================================
+   Connection
+   ========================================================================= */
+async function connect(demo) {
+  if (S.transport) await disconnect();
+  const T = demo ? DemoTransport : SerialTransport;
+  const tr = new T(handleLine, () => { log("Port closed."); setConnected(false); S.transport = null; });
+  try {
+    await tr.open();
+  } catch (e) {
+    log("Connection failed: " + e.message, "#ff9a8a");
+    if (!demo && !("serial" in navigator)) alert(e.message);
+    return;
+  }
+  S.transport = tr; S.demo = demo; S.ready = false;
+  clearData();
+  setConnected(true);
+  log(demo ? "Demo started (simulated motor)." : "Port opened at 115200 baud – waiting for READY…");
+  // boards that do not auto-reset on connect: ask for the configuration
+  setTimeout(() => { if (S.transport && !S.ready) send("?"); }, 2500);
+  setTimeout(() => { if (S.transport) send("T1"); }, 2600);
+}
+async function disconnect() {
+  if (S.test) S.test.abort = true;
+  const tr = S.transport; S.transport = null;
+  if (tr) { try { await tr.write("T0"); } catch (e) {} await tr.close(); }
+  setConnected(false);
+}
+function setConnected(on) {
+  S.connected = on;
+  document.body.classList.toggle("demo", on && S.demo);
+  $("connPill").className = "pill" + (on ? (S.demo ? " demo" : " on") : "");
+  $("connText").textContent = on ? (S.demo ? "DEMO – simulated motor" : "Connected") : "Disconnected";
+  $("btnConnect").disabled = on && !S.demo; $("btnDisconnect").disabled = !on;
+  for (const id of ["btnSend", "btnGains", "btnComp", "btnEnable", "btnZero", "btnBreak", "btnMatrix", "btnTrial"]) $(id).disabled = !on;
+}
+
+/* =========================================================================
+   Controls
+   ========================================================================= */
+function clampSp(v) { v = Number(v); if (!isFinite(v)) v = 0; return Math.min(180, Math.max(0, v)); }
+function setSpUi(v) { $("spBig").textContent = v.toFixed(1); $("spSlider").value = v; $("spInput").value = v; }
+async function sendSetpoint(v) { v = clampSp(v); setSpUi(v); await send("S" + v.toFixed(2)); }
+
+function fillInputsFromCfg() {
+  const c = S.cfg; if (!c) return;
+  $("kp").value = +c.kp.toFixed(4); $("ki").value = +c.ki.toFixed(4); $("kd").value = +c.kd.toFixed(4); $("nf").value = c.n;
+  $("dzf").value = c.dzf; $("dzr").value = c.dzr; setSpUi(c.sp);
+}
+function updateCfgView() {
+  const c = S.cfg; if (!c) return;
+  $("activeCfg").textContent = `Active on Arduino: Kp=${+c.kp.toFixed(4)}, Ki=${+c.ki.toFixed(4)}, Kd=${+c.kd.toFixed(4)}, N=${c.n} · comp ${c.dzf}/${c.dzr} · Ts=${c.ts} ms · ${c.cpr} counts/rev (x${c.dec}) · motor ${c.en ? "ENABLED" : "DISABLED"}`;
+  $("btnEnable").textContent = c.en ? "Disable motor" : "Enable motor";
+}
+function bandMinDeg() { return S.cfg ? 360 / S.cfg.cpr : 360 / 1496; }
+
+/* =========================================================================
+   Step-response metrics – same definitions as dcmotor.step_metrics (Python)
+   and step_metrics.m (MATLAB)
+   ========================================================================= */
+function stepMetrics(t, y, th0, th1, tStep, bandPct = 2, minBand = 0, tail = 0.3) {
+  const tt = [], yy = [];
+  for (let i = 0; i < t.length; i++) if (t[i] >= tStep - 1e-9) { tt.push(t[i] - tStep); yy.push(y[i]); }
+  const dlt = th1 - th0, sgn = dlt >= 0 ? 1 : -1, mag = Math.abs(dlt);
+  if (!tt.length) return null;
+  let maxOver = -Infinity, kp = 0;
+  for (let k = 0; k < yy.length; k++) { const o = sgn * (yy[k] - th1); if (o > maxOver) { maxOver = o; kp = k; } }
+  const os = mag > 0 ? Math.max(0, maxOver) / mag * 100 : 0;
+  const band = Math.max(bandPct / 100 * mag, minBand);
+  let klast = -1;
+  for (let k = 0; k < yy.length; k++) if (Math.abs(yy[k] - th1) > band + 1e-9) klast = k;
+  const ts = klast < 0 ? 0 : (klast === yy.length - 1 ? NaN : tt[klast + 1]);
+  const cross = (f) => { for (let k = 0; k < yy.length; k++) if (sgn * (yy[k] - th0) >= f * mag - 1e-9) return tt[k]; return NaN; };
+  const tr = cross(0.9) - cross(0.1);
+  const dt = tt.length > 1 ? tt[1] - tt[0] : 0.01, ntail = Math.max(1, Math.round(tail / dt));
+  const last = yy.slice(-ntail), ess = th1 - last.reduce((a, b) => a + b, 0) / last.length;
+  return { os, ts, tr, tp: os > 0 ? tt[kp] : NaN, ess, band, peak: yy[kp] };
+}
+const fmt = (x, d = 2) => (x === null || x === undefined || !isFinite(x)) ? "—" : x.toFixed(d);
+
+/* =========================================================================
+   Test runner (performance matrix and tuning trials)
+   ========================================================================= */
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function waitFor(pred, timeoutMs) {          // resolves with the telemetry time at which pred() becomes true
+  return new Promise((resolve, reject) => {
+    const t0 = performance.now();
+    const fn = (t, sp, ang) => { if (pred(t, sp, ang)) { done(); resolve(t); } };
+    const timer = setInterval(() => { if (performance.now() - t0 > timeoutMs) { done(); reject(new Error("timeout waiting for the Arduino")); } }, 100);
+    const done = () => { clearInterval(timer); S.listeners = S.listeners.filter((f) => f !== fn); };
+    S.listeners.push(fn);
+  });
+}
+async function waitTelemetry(seconds) {      // wait `seconds` of Arduino time (not PC time)
+  const tStart = S.lastT;
+  await waitFor((t) => t >= tStart + seconds - 1e-6, seconds * 1000 + 5000);
+}
+function setProgress(f, msg) { $("prog").style.width = (100 * f).toFixed(0) + "%"; if (msg) $("testStatus").textContent = msg; }
+function lockUi(on) {
+  for (const id of ["btnMatrix", "btnTrial", "btnSend", "spSlider", "spInput", "btnZero", "btnBreak", "btnEnable"]) $(id).disabled = on || !S.connected;
+  $("btnAbort").disabled = !on;
+}
+function checkAbort() { if (S.test && S.test.abort) throw new Error("aborted"); }
+
+// apply a set-point and return the telemetry time of the first sample that uses it
+async function stepTo(target) {
+  const tgt = clampSp(target);
+  const p = waitFor((t, sp) => Math.abs(sp - tgt) < 0.006, 3000);
+  await sendSetpoint(tgt);
+  return p;
+}
+function sliceData(t0, t1) {
+  const d = S.data, out = { t: [], sp: [], ang: [], pwm: [], u: [] };
+  for (let i = 0; i < d.t.length; i++) if (d.t[i] >= t0 - 1e-9 && d.t[i] < t1 - 1e-9) {
+    out.t.push(d.t[i]); out.sp.push(d.sp[i]); out.ang.push(d.ang[i]); out.pwm.push(d.pwm[i]); out.u.push(d.u[i]);
+  }
+  return out;
+}
+
+async function runMatrix() {
+  if (!S.cfg || !S.cfg.en) { alert("Enable the motor first."); return; }
+  const hold = Math.max(1, Number($("hold").value) || 3), bandPct = Number($("band").value) || 2;
+  S.test = { kind: "matrix", abort: false }; lockUi(true);
+  const gains = { ...S.cfg };
+  try {
+    setProgress(0.02, "Moving to 0° …");
+    await stepTo(0); await waitTelemetry(2.0); checkAbort();
+    const segs = [];
+    for (let k = 0; k < MATRIX_STEPS.length; k++) {
+      const [a, b] = MATRIX_STEPS[k];
+      setProgress((k + 0.1) / MATRIX_STEPS.length, `Step ${k + 1}/4: ${a}° → ${b}° …`);
+      const tStep = await stepTo(b);
+      await waitTelemetry(hold - 0.005); checkAbort();
+      segs.push({ a, b, tStep, tEnd: tStep + hold });
+    }
+    const results = segs.map((s) => {
+      const d = sliceData(s.tStep, s.tEnd);
+      return { ...s, data: d, m: stepMetrics(d.t, d.ang, s.a, s.b, s.tStep, bandPct, bandMinDeg()) };
+    });
+    S.matrix = { results, gains, hold, bandPct, when: new Date(), demo: S.demo };
+    renderMatrix();
+    setProgress(1, "Matrix test finished.");
+    log("Matrix test finished.");
+  } catch (e) {
+    setProgress(0, "Matrix test stopped: " + e.message); log("Matrix test stopped: " + e.message, "#ff9a8a");
+  } finally { S.test = null; lockUi(false); }
+}
+
+async function runTrial() {
+  if (!S.cfg || !S.cfg.en) { alert("Enable the motor first."); return; }
+  const a = clampSp($("trFrom").value), b = clampSp($("trTo").value), dur = Math.max(1, Number($("trDur").value) || 3);
+  if (a === b) { alert("From and To must differ."); return; }
+  S.test = { kind: "trial", abort: false }; lockUi(true);
+  const gains = { ...S.cfg };
+  try {
+    setProgress(0.05, `Moving to ${a}° …`);
+    await stepTo(a); await waitTelemetry(2.0); checkAbort();
+    setProgress(0.4, `Step ${a}° → ${b}° …`);
+    const tStep = await stepTo(b);
+    await waitTelemetry(dur - 0.005); checkAbort();
+    const d = sliceData(tStep - 0.2, tStep + dur);
+    const seg = sliceData(tStep, tStep + dur);
+    const m = stepMetrics(seg.t, seg.ang, a, b, tStep, Number($("band").value) || 2, bandMinDeg());
+    S.trials.push({ n: S.trials.length + 1, a, b, tStep, gains, data: d, m, demo: S.demo });
+    renderTrials();
+    setProgress(1, `Trial ${S.trials.length} finished.`);
+  } catch (e) {
+    setProgress(0, "Trial stopped: " + e.message); log("Trial stopped: " + e.message, "#ff9a8a");
+  } finally { S.test = null; lockUi(false); }
+}
+
+/* =========================================================================
+   Results tables
+   ========================================================================= */
+function renderMatrix() {
+  const M = S.matrix, tb = $("tblMatrix").querySelector("tbody");
+  tb.innerHTML = "";
+  for (const r of M.results) {
+    const m = r.m, tr = document.createElement("tr");
+    tr.innerHTML = `<td>${r.a}° → ${r.b}°</td><td>${fmt(m.os, 1)}</td><td>${fmt(m.ts, 2)}</td><td>${fmt(m.tr, 3)}</td><td>${fmt(m.tp, 2)}</td><td>${fmt(m.ess, 2)}</td><td>${fmt(m.peak, 2)}</td>`;
+    tb.appendChild(tr);
+  }
+  const g = M.gains;
+  $("matrixInfo").textContent = `${M.demo ? "SIMULATED (demo) · " : ""}Kp=${+g.kp.toFixed(4)}, Ki=${+g.ki.toFixed(4)}, Kd=${+g.kd.toFixed(4)}, N=${g.n}, comp ${g.dzf}/${g.dzr} · hold ${M.hold} s · band ${M.bandPct}% (≥ 1 count) · ${M.when.toLocaleString()}`;
+  $("btnExportMatrix").disabled = false; $("btnLatexMatrix").disabled = false;
+  drawStepOverlay($("chartMatrix"), M.results.map((r, k) => ({ label: `${r.a}°→${r.b}°`, color: TRIAL_COLORS[k], t: r.data.t.map((x) => x - r.tStep), y: r.data.ang.map((v) => (v - r.a) / (r.b - r.a)), })), "normalised response (θ − θ₀)/(θ₁ − θ₀)", M.bandPct / 100);
+}
+function renderTrials() {
+  const tb = $("tblTrials").querySelector("tbody");
+  tb.innerHTML = "";
+  if (!S.trials.length) { tb.innerHTML = '<tr><td colspan="10" class="note" style="text-align:left">No trials yet.</td></tr>'; }
+  for (const tr of S.trials) {
+    const g = tr.gains, m = tr.m, row = document.createElement("tr");
+    row.innerHTML = `<td><span style="color:${TRIAL_COLORS[(tr.n - 1) % 8]}">■</span> ${tr.n}${tr.demo ? "*" : ""}</td><td>${+g.kp.toFixed(3)}</td><td>${+g.ki.toFixed(3)}</td><td>${+g.kd.toFixed(3)}</td><td>${g.dzf}/${g.dzr}</td><td>${tr.a}→${tr.b}</td><td>${fmt(m.os, 1)}</td><td>${fmt(m.tr, 3)}</td><td>${fmt(m.ts, 2)}</td><td>${fmt(m.ess, 2)}</td>`;
+    tb.appendChild(row);
+  }
+  if (S.trials.some((t) => t.demo)) { const r = document.createElement("tr"); r.innerHTML = '<td colspan="10" class="note" style="text-align:left">* simulated in demo mode – not hardware data</td>'; tb.appendChild(r); }
+  $("btnExportTrials").disabled = !S.trials.length; $("btnLatexTrials").disabled = !S.trials.length;
+  drawStepOverlay($("chartTrials"), S.trials.map((tr) => ({ label: `#${tr.n}`, color: TRIAL_COLORS[(tr.n - 1) % 8], t: tr.data.t.map((x) => x - tr.tStep), y: tr.data.ang, sp: tr.data.sp })), "angle θ [°]", null);
+}
+
+/* =========================================================================
+   Export
+   ========================================================================= */
+function download(name, text) {
+  const blob = new Blob([text], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+const stamp = () => new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
+const srcTag = (demo) => demo ? "SIMULATED (GUI demo mode - NOT hardware)" : "hardware";
+function cfgComment(g) { return g ? `# gains: Kp=${g.kp} Ki=${g.ki} Kd=${g.kd} N=${g.n} comp_fwd=${g.dzf} comp_rev=${g.dzr} Ts_ms=${g.ts} CPR=${g.cpr} decoding=x${g.dec}\n` : ""; }
+
+function exportRaw() {
+  const d = S.data;
+  let s = `# DC motor PID - raw telemetry log\n# source: ${srcTag(S.demo)}\n# exported: ${new Date().toISOString()}\n` + cfgComment(S.cfg);
+  s += "t_s,setpoint_deg,angle_deg,pwm,u_pid,i_term\n";
+  for (let k = 0; k < d.t.length; k++) s += `${d.t[k].toFixed(3)},${d.sp[k]},${d.ang[k]},${d.pwm[k]},${d.u[k]},${d.i[k]}\n`;
+  download(`${S.demo ? "SIM_" : ""}raw_log_${stamp()}.csv`, s);
+}
+function exportMatrix() {
+  const M = S.matrix; if (!M) return;
+  let s = `# DC motor PID - performance matrix test\n# source: ${srcTag(M.demo)}\n# exported: ${new Date().toISOString()}\n` + cfgComment(M.gains);
+  s += `# hold_s=${M.hold} band_pct=${M.bandPct}\n# metrics: step,OS_pct,ts_s,tr_s,tp_s,ess_deg\n`;
+  for (const r of M.results) s += `# ${r.a}->${r.b},${fmt(r.m.os, 2)},${fmt(r.m.ts, 3)},${fmt(r.m.tr, 3)},${fmt(r.m.tp, 3)},${fmt(r.m.ess, 3)}\n`;
+  s += "step,theta0_deg,theta1_deg,t_since_step_s,setpoint_deg,angle_deg,pwm,u_pid\n";
+  M.results.forEach((r, k) => {
+    for (let i = 0; i < r.data.t.length; i++) s += `${k + 1},${r.a},${r.b},${(r.data.t[i] - r.tStep).toFixed(3)},${r.data.sp[i]},${r.data.ang[i]},${r.data.pwm[i]},${r.data.u[i]}\n`;
+  });
+  download(`${M.demo ? "SIM_" : ""}hw_matrix_${stamp()}.csv`, s);
+}
+function exportTrials() {
+  let s = `# DC motor PID - tuning trials\n# exported: ${new Date().toISOString()}\n# metrics: trial,source,Kp,Ki,Kd,N,comp_fwd,comp_rev,theta0,theta1,OS_pct,tr_s,ts_s,ess_deg\n`;
+  for (const tr of S.trials) { const g = tr.gains, m = tr.m; s += `# ${tr.n},${tr.demo ? "SIMULATED" : "hardware"},${g.kp},${g.ki},${g.kd},${g.n},${g.dzf},${g.dzr},${tr.a},${tr.b},${fmt(m.os, 2)},${fmt(m.tr, 3)},${fmt(m.ts, 3)},${fmt(m.ess, 3)}\n`; }
+  s += "trial,Kp,Ki,Kd,comp_fwd,comp_rev,theta0_deg,theta1_deg,t_since_step_s,setpoint_deg,angle_deg,pwm\n";
+  for (const tr of S.trials) { const g = tr.gains; for (let i = 0; i < tr.data.t.length; i++) s += `${tr.n},${g.kp},${g.ki},${g.kd},${g.dzf},${g.dzr},${tr.a},${tr.b},${(tr.data.t[i] - tr.tStep).toFixed(3)},${tr.data.sp[i]},${tr.data.ang[i]},${tr.data.pwm[i]}\n`; }
+  download(`${S.trials.some((t) => t.demo) ? "SIM_" : ""}trials_${stamp()}.csv`, s);
+}
+function showCopy(text) {
+  $("dlgText").value = text; $("dlg").showModal(); $("dlgText").select();
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(() => log("LaTeX copied to clipboard.")).catch(() => {});
+}
+function latexMatrix() {
+  const M = S.matrix; if (!M) return;
+  const rows = M.results.map((r) => `$${r.a}^\\circ\\!\\to\\!${r.b}^\\circ$ & ${fmt(r.m.os, 1)} & ${fmt(r.m.ts, 2)} & ${fmt(r.m.tr, 3)} & ${fmt(r.m.ess, 2)} \\\\`);
+  showCopy(`% ${srcTag(M.demo)} - Kp=${M.gains.kp} Ki=${M.gains.ki} Kd=${M.gains.kd} N=${M.gains.n} comp=${M.gains.dzf}/${M.gains.dzr}\n% step & OS [%] & ts [s] & tr [s] & ess [deg]\n` + rows.join("\n"));
+}
+function latexTrials() {
+  const rows = S.trials.map((tr) => { const g = tr.gains, m = tr.m; return `${tr.n} & ${+g.kp.toFixed(3)} & ${+g.ki.toFixed(3)} & ${+g.kd.toFixed(3)} & ${g.dzf}/${g.dzr} & $${tr.a}^\\circ\\!\\to\\!${tr.b}^\\circ$ & ${fmt(m.ess, 2)} & ${fmt(m.tr, 3)} & ${fmt(m.os, 1)} & ${fmt(m.ts, 2)} \\\\`; });
+  showCopy(`% ${S.trials.some((t) => t.demo) ? "contains SIMULATED trials" : "hardware"}\n% # & Kp & Ki & Kd & comp & step & ess [deg] & tr [s] & OS [%] & ts [s]\n` + rows.join("\n"));
+}
+
+/* =========================================================================
+   Drawing: dial (SVG) and charts (canvas)
+   ========================================================================= */
+const DIAL = { cx: 180, cy: 182, R: 158 };
+function buildDial() {
+  const svg = $("dial"), ns = "http://www.w3.org/2000/svg", { cx, cy, R } = DIAL;
+  const el = (tag, attrs, parent = svg) => { const e = document.createElementNS(ns, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+  svg.innerHTML = "";
+  el("path", { d: `M ${cx - R - 8} ${cy} A ${R + 8} ${R + 8} 0 0 1 ${cx + R + 8} ${cy} Z`, fill: "#fff7e8", stroke: "#e8811a", "stroke-width": 1.5 });
+  const g = el("g", { id: "ticks" });
+  for (let a = 0; a <= 180; a++) {
+    const len = a % 10 === 0 ? 16 : (a % 5 === 0 ? 10 : 5);
+    el("line", { x1: 0, y1: 0, x2: len, y2: 0, stroke: "#3a4a5a", "stroke-width": a % 10 === 0 ? 1.4 : 0.7, "data-a": a, transform: "" }, g);
+    if (a % 10 === 0) el("text", { "font-size": 11, "text-anchor": "middle", "dominant-baseline": "middle", fill: "#1b2631", "data-a": a, class: "lbl" }, g).textContent = a;
+  }
+  el("line", { id: "spLine", x1: cx, y1: cy, x2: cx + R, y2: cy, stroke: "#e8811a", "stroke-width": 2, "stroke-dasharray": "5 4" });
+  el("polygon", { id: "spMark", points: "0,0 -9,-14 9,-14", fill: "#e8811a" });
+  el("line", { id: "needle", x1: cx, y1: cy, x2: cx + R - 22, y2: cy, stroke: "#0d3b66", "stroke-width": 4, "stroke-linecap": "round" });
+  el("circle", { cx, cy, r: 8, fill: "#0d3b66" });
+  el("text", { id: "dialTxt", x: cx, y: cy - 40, "font-size": 26, "font-weight": 700, "text-anchor": "middle", fill: "#0d3b66",
+    stroke: "#fff7e8", "stroke-width": 7, "paint-order": "stroke", "stroke-linejoin": "round" }).textContent = "—";
+  layoutDial();
+}
+function dialXY(a, r) { const m = $("chkMirror").checked, ang = (m ? 180 - a : a) * Math.PI / 180; return [DIAL.cx + r * Math.cos(ang), DIAL.cy - r * Math.sin(ang)]; }
+function layoutDial() {
+  const { R } = DIAL;
+  for (const ln of $("ticks").querySelectorAll("line")) {
+    const a = +ln.dataset.a, len = +ln.getAttribute("x2"), [x1, y1] = dialXY(a, R), [x2, y2] = dialXY(a, R - len);
+    ln.setAttribute("x1", x1); ln.setAttribute("y1", y1); ln.setAttribute("x2", x2); ln.setAttribute("y2", y2);
+  }
+  for (const tx of $("ticks").querySelectorAll("text")) { const [x, y] = dialXY(+tx.dataset.a, R - 28); tx.setAttribute("x", x); tx.setAttribute("y", y); }
+}
+function updateDial(sp, ang) {
+  const { R } = DIAL, a = Math.max(-15, Math.min(195, ang));
+  $("needle").style.visibility = isFinite(ang) ? "visible" : "hidden";
+  if (!isFinite(sp)) sp = 0;
+  if (!isFinite(ang)) { $("dialTxt").textContent = "—"; return; }
+  const [nx, ny] = dialXY(a, R - 22); $("needle").setAttribute("x2", nx); $("needle").setAttribute("y2", ny);
+  const [sx, sy] = dialXY(sp, R); $("spLine").setAttribute("x2", sx); $("spLine").setAttribute("y2", sy);
+  const [mx, my] = dialXY(sp, R + 10), rot = ($("chkMirror").checked ? sp - 180 : -sp) + 90;
+  $("spMark").setAttribute("transform", `translate(${mx},${my}) rotate(${-rot + 180})`);
+  $("dialTxt").textContent = isFinite(ang) ? ang.toFixed(2) + "°" : "—";
+}
+
+function initCanvas(cv) {                    // remember the CSS height once (the height attribute
+  if (!cv.dataset.h) cv.dataset.h = cv.getAttribute("height");   // is overwritten with device pixels)
+  cv.style.height = cv.dataset.h + "px";
+}
+function setupCanvas(cv) {
+  initCanvas(cv);
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = Number(cv.dataset.h);
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return { ctx, w, h };
+}
+function niceTicks(lo, hi, n) {
+  const span = hi - lo || 1, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+  const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+function drawAxes(ctx, w, h, x0, x1, y0, y1, ylabel, xlabel) {
+  const L = 46, Rm = 10, T = 8, B = 24, pw = w - L - Rm, ph = h - T - B;
+  ctx.clearRect(0, 0, w, h); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = "#e6ebf1"; ctx.lineWidth = 1; ctx.fillStyle = "#5a6877"; ctx.font = "11px system-ui, sans-serif";
+  const X = (x) => L + (x - x0) / (x1 - x0) * pw, Y = (y) => T + (1 - (y - y0) / (y1 - y0)) * ph;
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (const v of niceTicks(y0, y1, 5)) { ctx.beginPath(); ctx.moveTo(L, Y(v)); ctx.lineTo(L + pw, Y(v)); ctx.stroke(); ctx.fillText(v, L - 5, Y(v)); }
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  for (const v of niceTicks(x0, x1, 8)) { ctx.beginPath(); ctx.moveTo(X(v), T); ctx.lineTo(X(v), T + ph); ctx.stroke(); ctx.fillText(+v.toFixed(2), X(v), T + ph + 4); }
+  ctx.strokeStyle = "#9aa7b4"; ctx.strokeRect(L, T, pw, ph);
+  if (ylabel) { ctx.save(); ctx.translate(11, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textBaseline = "middle"; ctx.fillText(ylabel, 0, 0); ctx.restore(); }
+  if (xlabel) { ctx.textAlign = "right"; ctx.textBaseline = "bottom"; ctx.fillText(xlabel, L + pw, T + ph - 2); }
+  return { X, Y, L, T, pw, ph };
+}
+function plotLine(ctx, ax, xs, ys, color, width = 1.6, dash = null, i0 = 0) {
+  ctx.save(); ctx.beginPath(); ctx.rect(ax.L, ax.T, ax.pw, ax.ph); ctx.clip();
+  ctx.strokeStyle = color; ctx.lineWidth = width; if (dash) ctx.setLineDash(dash);
+  ctx.beginPath(); let first = true;
+  for (let k = i0; k < xs.length; k++) { const x = ax.X(xs[k]), y = ax.Y(ys[k]); if (first) { ctx.moveTo(x, y); first = false; } else ctx.lineTo(x, y); }
+  ctx.stroke(); ctx.restore();
+}
+function drawLive() {
+  const d = S.data, win = Number($("win").value), n = d.t.length;
+  const tEnd = n ? d.t[n - 1] : win, tStart = tEnd - win;
+  let i0 = n; while (i0 > 0 && d.t[i0 - 1] >= tStart) i0--;
+  let lo = Infinity, hi = -Infinity;
+  for (let k = i0; k < n; k++) { lo = Math.min(lo, d.ang[k], d.sp[k]); hi = Math.max(hi, d.ang[k], d.sp[k]); }
+  if (!isFinite(lo)) { lo = 0; hi = 180; }
+  const pad = Math.max(2, 0.08 * (hi - lo)); lo -= pad; hi += pad;
+  { const { ctx, w, h } = setupCanvas($("chartAng")); const ax = drawAxes(ctx, w, h, tStart, tEnd, lo, hi, "angle [°]", "t [s]");
+    plotLine(ctx, ax, d.t, d.sp, "#e8811a", 1.6, [6, 4], i0); plotLine(ctx, ax, d.t, d.ang, "#0d3b66", 2, null, i0); }
+  { const { ctx, w, h } = setupCanvas($("chartPwm")); const ax = drawAxes(ctx, w, h, tStart, tEnd, -270, 270, "PWM", "t [s]");
+    plotLine(ctx, ax, d.t, d.u, "#9aa7b4", 1.2, null, i0); plotLine(ctx, ax, d.t, d.pwm, "#6b4fa0", 1.5, null, i0); }
+}
+function drawStepOverlay(cv, series, ylabel, bandFrac) {
+  const { ctx, w, h } = setupCanvas(cv);
+  if (!series.length) { ctx.clearRect(0, 0, w, h); return; }
+  let x1 = 0, lo = Infinity, hi = -Infinity, x0 = 0;
+  for (const s of series) { x0 = Math.min(x0, s.t[0]); x1 = Math.max(x1, s.t[s.t.length - 1]); for (const v of s.y) { lo = Math.min(lo, v); hi = Math.max(hi, v); } if (s.sp) for (const v of s.sp) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+  const pad = Math.max(0.05 * (hi - lo), bandFrac !== null ? 0.05 : 2); lo -= pad; hi += pad;
+  const ax = drawAxes(ctx, w, h, x0, x1, lo, hi, ylabel, "time since step [s]");
+  if (bandFrac !== null) {
+    ctx.save(); ctx.fillStyle = "rgba(27,127,59,0.10)"; ctx.fillRect(ax.L, ax.Y(1 + bandFrac), ax.pw, ax.Y(1 - bandFrac) - ax.Y(1 + bandFrac)); ctx.restore();
+    plotLine(ctx, ax, [x0, x1], [1, 1], "#1b7f3b", 1, [4, 3]);
+  }
+  series.forEach((s) => { if (s.sp) plotLine(ctx, ax, s.t, s.sp, s.color, 1, [5, 4]); plotLine(ctx, ax, s.t, s.y, s.color, 1.8); });
+  // legend in the lower-right corner (empty: responses start low-left and end high-right)
+  ctx.font = "12px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  const rows = series.length, lw = 96, x0l = ax.L + ax.pw - lw - 8, y0l = ax.T + ax.ph - 12 - 16 * (rows - 1) - 18;
+  ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.fillRect(x0l - 6, y0l - 10, lw + 6, 16 * rows + 4);
+  series.forEach((s, k) => { ctx.fillStyle = s.color; ctx.fillRect(x0l, y0l + 16 * k - 2, 14, 4); ctx.fillStyle = "#1b2631"; ctx.fillText(s.label, x0l + 20, y0l + 16 * k); });
+}
+
+let needsDraw = true;
+function frame() {
+  const d = S.data, n = d.t.length;
+  if (needsDraw && !$("chkPause").checked) {
+    needsDraw = false;
+    drawLive();
+    if (n) {
+      const ang = d.ang[n - 1], sp = d.sp[n - 1];
+      updateDial(sp, ang);
+      $("vAng").textContent = ang.toFixed(2) + "°"; $("vErr").textContent = (sp - ang).toFixed(2) + "°";
+      $("vPwm").textContent = d.pwm[n - 1]; $("vU").textContent = d.u[n - 1].toFixed(1); $("vI").textContent = d.i[n - 1].toFixed(1);
+      $("spEcho").textContent = sp.toFixed(2) + "°";
+    }
+    $("vN").textContent = n;
+  }
+  requestAnimationFrame(frame);
+}
+function clearData() { for (const k in S.data) S.data[k] = []; S.tOffset = 0; S.lastT = -1; needsDraw = true; }
+
+/* =========================================================================
+   Wiring
+   ========================================================================= */
+function persist() { const ids = ["kp", "ki", "kd", "nf", "dzf", "dzr", "hold", "band", "trFrom", "trTo", "trDur", "win"]; const o = {}; for (const id of ids) o[id] = $(id).value; o.mirror = $("chkMirror").checked; localStorage.setItem("dcMotorGui", JSON.stringify(o)); }
+function restore() { try { const o = JSON.parse(localStorage.getItem("dcMotorGui") || "{}"); for (const k in o) if ($(k) && k !== "mirror") $(k).value = o[k]; $("chkMirror").checked = !!o.mirror; } catch (e) {} }
+
+function init() {
+  restore();
+  document.querySelectorAll("canvas").forEach(initCanvas);
+  buildDial(); updateDial(0, NaN);
+  for (const v of [0, 30, 45, 90, 135, 180]) { const b = document.createElement("button"); b.textContent = v + "°"; b.onclick = () => sendSetpoint(v); b.disabled = false; $("quick").appendChild(b); }
+  $("btnConnect").onclick = () => connect(false);
+  $("btnDemo").onclick = () => connect(true);
+  $("btnDisconnect").onclick = disconnect;
+  $("btnSend").onclick = () => sendSetpoint($("spInput").value);
+  $("spInput").addEventListener("keydown", (e) => { if (e.key === "Enter") sendSetpoint($("spInput").value); });
+  $("spSlider").addEventListener("input", () => { const v = Number($("spSlider").value); $("spBig").textContent = v.toFixed(1); $("spInput").value = v; });
+  $("spSlider").addEventListener("change", () => { if ($("chkLive").checked) sendSetpoint($("spSlider").value); });
+  $("btnGains").onclick = () => { persist(); send(`K${+$("kp").value},${+$("ki").value},${+$("kd").value},${+$("nf").value}`); };
+  $("btnComp").onclick = () => { persist(); send(`C${+$("dzf").value},${+$("dzr").value}`); };
+  $("preset").onchange = () => { const v = $("preset").value; if (!v) return; const [kp, ki, kd, n, f, r] = v.split(",").map(Number);
+    $("kp").value = kp; $("ki").value = ki; $("kd").value = kd; $("nf").value = n; $("dzf").value = f; $("dzr").value = r;
+    if (S.transport) { send(`K${kp},${ki},${kd},${n}`); send(`C${f},${r}`); } $("preset").value = ""; persist(); };
+  $("btnEnable").onclick = () => send(S.cfg && S.cfg.en ? "E0" : "E1");
+  $("btnZero").onclick = () => { if (confirm("Make the CURRENT pointer position 0°?")) send("Z"); };
+  $("btnBreak").onclick = () => { if (confirm("Run the breakaway test? The shaft will turn slowly forward then backward a few degrees.")) send("B"); };
+  $("btnMatrix").onclick = runMatrix;
+  $("btnTrial").onclick = runTrial;
+  $("btnAbort").onclick = () => { if (S.test) S.test.abort = true; };
+  $("tabMatrix").onclick = () => { $("tabMatrix").classList.add("active"); $("tabTrial").classList.remove("active"); $("paneMatrix").style.display = ""; $("paneTrial").style.display = "none"; };
+  $("tabTrial").onclick = () => { $("tabTrial").classList.add("active"); $("tabMatrix").classList.remove("active"); $("paneTrial").style.display = ""; $("paneMatrix").style.display = "none"; };
+  $("btnExportRaw").onclick = exportRaw; $("btnClear").onclick = clearData;
+  $("btnExportMatrix").onclick = exportMatrix; $("btnLatexMatrix").onclick = latexMatrix;
+  $("btnExportTrials").onclick = exportTrials; $("btnLatexTrials").onclick = latexTrials;
+  $("btnClearTrials").onclick = () => { S.trials = []; renderTrials(); };
+  $("dlgClose").onclick = () => $("dlg").close();
+  $("chkMirror").onchange = () => { layoutDial(); needsDraw = true; persist(); };
+  for (const id of ["hold", "band", "trFrom", "trTo", "trDur", "win"]) $(id).addEventListener("change", persist);
+  $("win").addEventListener("change", () => { needsDraw = true; });
+  window.addEventListener("resize", () => { needsDraw = true; if (S.matrix) renderMatrix(); renderTrials(); });
+  if (!("serial" in navigator)) log("Web Serial is not available in this browser: use Chrome or Edge (desktop). Demo mode still works.", "#ffd27a");
+  setConnected(false);
+  renderTrials();
+  requestAnimationFrame(frame);
+}
+init();
+</script>
+</body>
+</html>

@@ -142,8 +142,43 @@ void delay(unsigned long ms) {               // blocking delay keeps the physics
 
 static void flushTx() { if (!g_tx.empty()) { std::cout << g_tx; g_tx.clear(); } }
 
+#include <thread>
+#include <mutex>
+#include <chrono>
+#include <atomic>
+
+// Real-time interactive mode: commands are read from stdin while the simulated
+// board runs at wall-clock speed (used to test the GUI's Web Serial code path).
+static int runRealtime(double tEnd) {
+  std::mutex mx;
+  std::deque<char> inbox;
+  std::atomic<bool> eof(false);
+  std::thread rd([&] {
+    std::string line;
+    while (std::getline(std::cin, line)) { std::lock_guard<std::mutex> lk(mx); for (char c : line) inbox.push_back(c); inbox.push_back('\n'); }
+    eof = true;
+  });
+  rd.detach();
+  setEncPins(0);
+  setup();
+  flushTx(); std::cout.flush();
+  auto wall0 = std::chrono::steady_clock::now();
+  while (g_us < (unsigned long long)(tEnd * 1e6)) {
+    { std::lock_guard<std::mutex> lk(mx); while (!inbox.empty()) { g_rx.push_back(inbox.front()); inbox.pop_front(); } }
+    loop();
+    if (!g_tx.empty()) { std::cout << g_tx; g_tx.clear(); std::cout.flush(); }
+    advanceHardware(SIM_DT_US);
+    if (g_us % 1000 == 0) {                      // pace to wall clock every simulated ms
+      auto target = wall0 + std::chrono::microseconds(g_us);
+      std::this_thread::sleep_until(target);
+    }
+  }
+  return 0;
+}
+
 int main(int argc, char **argv) {
-  if (argc < 3) { fprintf(stderr, "usage: host_sim linear|hw t_end_s [script]\n"); return 1; }
+  if (argc >= 3 && std::string(argv[1]) == "--realtime") { g_hw = argc > 3 && std::string(argv[3]) == "hw"; return runRealtime(atof(argv[2])); }
+  if (argc < 3) { fprintf(stderr, "usage: host_sim linear|hw t_end_s [script]   |   host_sim --realtime t_end_s [linear|hw]\n"); return 1; }
   g_hw = std::string(argv[1]) == "hw";
   double tEnd = atof(argv[2]);
   std::vector<std::pair<unsigned long long, std::string>> script;
