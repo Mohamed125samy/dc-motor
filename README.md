@@ -23,6 +23,7 @@ phase2/
   hardware/protractor.pdf       printable visual sensor (protractor + pointer), 2 directions
   data/hardware/                put the GUI exports here (hw_matrix.csv, hw_trials.csv, hw_final.csv)
   report/Phase2_Report.pdf      Phase 2 report (LuaLaTeX source next to it)
+  GUIDE.md / GUIDE.pdf          step-by-step instructions for the remaining work
 Project_Description.pdf         the assignment
 ```
 
@@ -43,6 +44,9 @@ Discrete loop: phase margin 45.9° at 42 rad/s, gain margin 13.0 dB.
 Closed loop (ideal PID): T(s) = (32.15 s² + 1033.3 s + 574.1) / (s³ + 47.10 s² + 1033.3 s + 574.1).
 
 ## Bench procedure (what is left to do)
+
+**Full step-by-step instructions (hardware, GUI tests, Simulink, report, oral questions,
+troubleshooting): [`phase2/GUIDE.md`](phase2/GUIDE.md)** (printable: `phase2/GUIDE.pdf`). Short version:
 
 1. **Wiring check.** The pins at the top of `dc_motor_pid.ino` follow the Phase 1 report
    (ENA = D9, IN1 = D7, IN2 = D8, encoder A/B = D2/D3). The Phase 1 sketch `All.ino` used

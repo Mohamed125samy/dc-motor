@@ -1,11 +1,11 @@
 %% COMPARE_HW_SIM  Performance matrix: simulation vs hardware, side by side (item 8)
 %  1. On the bench, run "Run matrix test" in motor_gui.html and click
 %     "Export matrix data (CSV)".
-%  2. Put the file name below and run this script.  The simulation is run with
+%  2. Save it as phase2/data/hardware/hw_matrix.csv (or change hw_file below) and run.  The simulation is run with
 %     the SAME gains, compensation and hold time that were active on the
 %     Arduino (read from the CSV header).
 clear; clc;
-hw_file = 'hw_matrix.csv';          % <-- file exported by the GUI
+hw_file = fullfile('..', 'data', 'hardware', 'hw_matrix.csv');   % <-- file exported by the GUI
 D = read_gui_csv(hw_file);
 if ~isempty(strfind(D.source, 'SIMULATED'))
     warning('%s was recorded in GUI DEMO mode - it is NOT hardware data.', hw_file);

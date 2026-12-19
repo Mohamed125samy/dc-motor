@@ -1,10 +1,10 @@
 %% PLOT_HW_TRIALS  Hardware tuning-trial graphs (Phase 2, item 6) from the GUI export
 %  1. In motor_gui.html run the four trials ("Tuning trial" tab, presets
 %     Trial 1..4, step 0 -> 90 deg) and click "Export trials (CSV)".
-%  2. Put the file name below and run.  One graph per trial with
+%  2. Save it as phase2/data/hardware/hw_trials.csv (or change trials_file below) and run.  One graph per trial with
 %     Kp, Ki, Kd, steady-state error, rise time, overshoot and settling time.
 clear; clc;
-trials_file = 'trials.csv';         % <-- file exported by the GUI
+trials_file = fullfile('..', 'data', 'hardware', 'hw_trials.csv');   % <-- file exported by the GUI
 D = read_gui_csv(trials_file);
 c = D.col;
 ids = unique(D.data(:, c.trial))';

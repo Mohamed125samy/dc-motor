@@ -9,8 +9,8 @@ Developed for MATLAB **R2024b** with Simulink and the Control System Toolbox
 | 2 | `cl_transfer_function.m` | Block-diagram reduction to T(s) (ideal PID by hand, then with the derivative filter), poles/zeros/damping, continuous and discrete margins, and a check of the full block diagram in *linear mode* against the reduced T(z) and T(s) (`cl_tf_verification.png`). | 9 |
 | 3 | `tuning_trials_sim.m` | The four tuning trials (P, PD, PID, PID + dead-zone compensation) for a 0→90° step, with e_ss, t_r, OS, t_s (`tuning_trials_sim.png`). | 6, 9 |
 | 4 | `run_performance_matrix.m` | Simulated performance matrix 0→45→90→180→30° (`sim_matrix.csv/.tex/.png`). | 8 |
-| 5 | `compare_hw_sim.m` | Reads the GUI export *Export matrix data (CSV)*, re-runs the simulation with the gains that were active on the Arduino, and prints/plots simulation vs hardware side by side (`compare_matrix.tex`, `compare_hw_sim.png`). | 8 |
-| 6 | `plot_hw_trials.m` | Reads the GUI export *Export trials (CSV)* and plots each hardware trial with its gains and metrics (`hw_trials.png`). | 6 |
+| 5 | `compare_hw_sim.m` | Reads the GUI export *Export matrix data (CSV)* (default `../data/hardware/hw_matrix.csv`), re-runs the simulation with the gains that were active on the Arduino, and prints/plots simulation vs hardware side by side (`compare_matrix.tex`, `compare_hw_sim.png`). | 8 |
+| 6 | `plot_hw_trials.m` | Reads the GUI export *Export trials (CSV)* (default `../data/hardware/hw_trials.csv`) and plots each hardware trial with its gains and metrics (`hw_trials.png`). | 6 |
 
 Helpers: `phase2_params.m` (all parameters and the final gains: edit here),
 `init_phase2.m` (copies them to the base workspace; the model's PreLoadFcn),
