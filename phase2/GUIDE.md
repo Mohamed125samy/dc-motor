@@ -61,7 +61,7 @@ Files you will actually use:
 | `phase2/hardware/protractor.pdf` | print the visual sensor |
 | `phase2/matlab/*.m` | build and run the Simulink closed loop |
 | `phase2/analysis/make_report_figures.py` | turn your CSV files into the report figures and tables |
-| `phase2/report/Phase2_Report.tex` | the report (LuaLaTeX) |
+| `phase2/report/Phase2_Report.tex` | the report (LaTeX) |
 
 You can ignore `phase2/arduino/host_test/`, `phase2/gui/test/` and `phase2/analysis/dcmotor.py`
 (they are the verification tools; mention them in the oral only if asked how the code was tested).
@@ -76,7 +76,7 @@ You can ignore `phase2/arduino/host_test/`, `phase2/gui/test/` and `phase2/analy
 | Google Chrome or Microsoft Edge (desktop) | run the GUI | Firefox and Safari do **not** support Web Serial |
 | MATLAB R2024b + Simulink + Control System Toolbox | Simulink part | same release as the Phase 1 model |
 | Python 3 with `numpy scipy matplotlib` | generate the report figures from your CSV files | `pip install numpy scipy matplotlib` |
-| LuaLaTeX (MiKTeX or TeX Live) | compile the report | fonts are included in `phase2/report/fonts/`; see Part 9 |
+| MiKTeX or TeX Live, VS Code with LaTeX Workshop | compile the report | see Part 9 |
 
 Nothing extra is needed for the Arduino program (no libraries).
 
@@ -407,32 +407,31 @@ figures, fills the hardware columns of the performance matrix and the trial tabl
 all numbers used in the text.
 
 ### 9.2 Compile
-Locally (recommended, one LuaLaTeX pass takes about 12 s):
+In VS Code (recommended): install the *LaTeX Workshop* extension, open the folder `phase2/report`,
+open `Phase2_Report.tex` and press **Ctrl+Alt+B**. Or in a terminal, run this three times:
 ```bash
 cd phase2/report
-latexmk -lualatex Phase2_Report.tex
+pdflatex Phase2_Report.tex
 ```
-With MiKTeX on Windows you can instead run `lualatex Phase2_Report.tex` three times (MiKTeX
-installs missing packages automatically on the first run).
+MiKTeX installs missing packages automatically on the first run.
 
-On Overleaf: upload the **whole repository** as a ZIP (the report includes the code from
-`../arduino`, `../gui` and `../matlab`), set the main document to
-`phase2/report/Phase2_Report.tex` and **Menu → Compiler → LuaLaTeX**. The free plan's compile
-time limit may be too short for this 42-page report; compile locally if it times out.
+On Overleaf: upload the `phase2/report` folder as a ZIP (it contains everything it needs) with
+**Menu → Compiler → pdfLaTeX**.
 
 ### 9.3 Edit by hand
 
-1. **Names and IDs**: title page table and Table "Contribution of each student" (search for
-   `Student 1`).
-2. **Orange "To complete" boxes** (search for `\todo{`): replace each box with your own text:
-   - 2.1: delete it once the pin numbers match your wiring;
+1. **Contribution of each student**: write the tasks next to each name.
+2. **Every `-----`** marks missing data (search for `\unknown` in the `.tex` file). Replace by hand:
+   - title page: the date;
+   - 4.3: the result of the Simulink run;
    - 5.1: one or two sentences per trial and which gains are most suitable;
    - end of 5.4: compare the hardware and simulation matrix step by step and explain the
      differences (the bullet points above it give the reasons: top speed, coasting, static
-     friction, backlash).
-   - The boxes in 5.2/5.3 that ask for the CSV files disappear by themselves once the files exist.
+     friction, backlash);
+   - 9: the hardware result.
+   - Hardware graphs, tables and photos fill in by themselves once the files exist.
 3. Replace the GUI screenshot and the photos if you did not use the file names of 6.5.
-4. Read the whole PDF once: every orange dot (●) in a table means a missing hardware value.
+4. Read the whole PDF once: every `-----` means a missing value.
 
 ### 9.4 Checklist against the 13 required items
 
@@ -450,7 +449,7 @@ time limit may be too short for this 42-page report; compile locally if it times
 | 10 | GUI screenshot and how it sends the set-point | 6 | `photos/gui.png` |
 | 11 | complete Arduino and GUI code | Appendices A–C | – |
 | 12 | flow chart | 7.1 | – |
-| 13 | contribution of each student | 8 | names, IDs, tasks |
+| 13 | contribution of each student | 8 | tasks |
 
 ---
 
@@ -517,7 +516,7 @@ Kdr = 10/255 V/PWM, Ks = 1496/360 = 4.156 counts/deg.
 | Hunting / buzzing at rest | lower the compensation (Part 7) |
 | `build_closed_loop_model` warnings | set those PID parameters by hand (8.4) |
 | `simulate_closed_loop: Model not found` | run `build_closed_loop_model` first, from `phase2/matlab` |
-| LaTeX font error | compile with **LuaLaTeX** (not pdfLaTeX) from inside `phase2/report` |
+| LaTeX cannot find a file | build from inside `phase2/report` (open that folder in VS Code) |
 
 Phase 1 resolution instead of ×4: in `dc_motor_pid.ino` set `#define ENC_DECODING 1` and in
 `phase2_params.m` set `P.ENC_DEC = 1` (0.96° per count, slower settling; both channels are still needed).

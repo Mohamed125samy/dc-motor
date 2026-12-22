@@ -10,7 +10,7 @@
 | [`analysis/`](analysis) | Python simulation (`dcmotor.py`), gain search (`tune_pid.py`), report figures (`make_report_figures.py`) | `pip install numpy scipy matplotlib` |
 | [`hardware/`](hardware) | printable protractor and pointer | print at 100 % |
 | [`data/hardware/`](data/hardware) | **empty: put the bench measurements here** | three CSV files exported by the GUI |
-| [`report/`](report) | report (PDF and LuaLaTeX source), figures, fonts | `latexmk -lualatex Phase2_Report.tex` |
+| [`report/`](report) | report (PDF and LaTeX source), figures | open the folder in VS Code and build, see [`report/README.md`](report/README.md) |
 
 `arduino/host_test/` and `gui/test/` are automatic tests that run the program and the GUI
 against a simulated motor; they are not needed on the bench.

@@ -22,7 +22,7 @@ phase2/
   analysis/                     Python simulation of the loop, gain search (tune_pid.py), report figures
   hardware/protractor.pdf       printable visual sensor (protractor + pointer), 2 directions
   data/hardware/                put the GUI exports here (hw_matrix.csv, hw_trials.csv, hw_final.csv)
-  report/Phase2_Report.pdf      Phase 2 report (LuaLaTeX source next to it)
+  report/Phase2_Report.pdf      Phase 2 report (LaTeX source next to it; opens and builds in VS Code)
   GUIDE.md / GUIDE.pdf          step-by-step instructions for the remaining work
 Project_Description.pdf         the assignment
 ```
@@ -73,8 +73,8 @@ troubleshooting): [`phase2/GUIDE.md`](phase2/GUIDE.md)** (printable: `phase2/GUI
 9. **Photos** into `phase2/report/photos/` (names in `phase2/report/photos/README.md`) and a GUI
    screenshot during the test as `photos/gui.png`.
 10. **Report:** `python3 phase2/analysis/make_report_figures.py`, then in `phase2/report/`
-    `latexmk -lualatex Phase2_Report.tex`. Hardware figures and tables fill in automatically;
-    complete the orange *To complete* boxes, the student names/IDs and the contribution table.
+    `pdflatex Phase2_Report.tex` three times (or Ctrl+Alt+B in VS Code). Hardware figures and tables fill in automatically;
+    replace the remaining `-----` marks (search for `\unknown`), including the contribution table.
 
 In MATLAB (R2024b, run from `phase2/matlab/`): `build_closed_loop_model` once, then
 `cl_transfer_function`, `tuning_trials_sim`, `run_performance_matrix`, and with the hardware
