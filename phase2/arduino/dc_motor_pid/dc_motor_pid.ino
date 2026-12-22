@@ -19,9 +19,10 @@
  *         PWM = u + DZC_FWD  if u > 0,   u - DZC_REV  if u < 0,   0  if u == 0
  *    5. writes PWM (sign -> IN1/IN2 direction, magnitude -> ENA duty).
  *
- *  The motor is ALWAYS driven by the PID output. There is no "if (|error| < x) stop" rule:
- *  the motor stops because the PID output itself goes to zero (P and D are zero at zero
- *  error and the small integral term stays inside the motor's static friction).
+ *  The motor is ALWAYS driven by the PID output. There is no "if (|error| < x) stop" rule.
+ *  At rest the PID output u is small but not exactly zero (a few PWM, mostly the integral
+ *  term). With the compensation the driver then holds about 40-53 PWM, which is below the
+ *  breakaway PWM, so friction holds the shaft. C0,0 switches the compensation off (pure PID).
  *
  *  Serial protocol (115200 baud, one ASCII command per line)
  *  ---------------------------------------------------------

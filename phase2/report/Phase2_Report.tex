@@ -36,11 +36,13 @@
 \captionsetup{font=small,labelfont=bf,skip=4pt}
 \setlist{itemsep=2pt,topsep=3pt}
 \setlength{\parskip}{3pt}
+\setlength{\emergencystretch}{3em}
 \renewcommand{\arraystretch}{1.15}
 \renewcommand{\tabularxcolumn}[1]{m{#1}}
 \makeatletter\newcommand{\rowsfrom}[1]{\@@input #1 }\makeatother
 
 \input{generated/numbers.tex}
+\input{generated/tuning.tex}
 \input{generated/hwflags.tex}
 
 % ---------------------------------------------------------------- placeholders
@@ -55,7 +57,9 @@
 \newcommand{\todo}[1]{\par\smallskip\noindent\fcolorbox{accent}{accent!8}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small\textbf{\textcolor{accent}{To complete:}} #1}}\par\smallskip}
 \newcommand{\hwcell}{\textcolor{accent}{$\bullet$}}
 \renewcommand{\deg}{\ensuremath{^\circ}}
-\newcommand{\file}[1]{\texttt{#1}}
+% file names in typewriter; a line may break after an underscore
+\let\plainunderscore\_
+\DeclareRobustCommand{\file}[1]{{\ttfamily\def\_{\plainunderscore\allowbreak}#1}}
 
 \begin{document}
 % =============================================================================
@@ -125,9 +129,9 @@ least 10~dB on the validated Phase~1 model.
 \paragraph{Changes since Phase 1.} (i) The encoder is decoded in full quadrature ($\times4$, both
 edges of both channels), giving $1496$ counts per output revolution ($0.24\deg$ resolution
 instead of $0.96\deg$), i.e.\ $K_s = 4.156$~counts/deg; (ii) a \emph{dead-zone compensator}
-cancels the measured driver dead zone $[-45, 55]$~PWM so that the PID sees an almost linear
-actuator; (iii) the PID gains can be changed from the GUI without re-uploading the program, which
-is how the hardware tuning trials were done.
+cancels about 90\% of the measured driver dead zone $[-45, 55]$~PWM, so that the PID sees an almost
+linear actuator; (iii) the PID gains can be changed from the GUI without re-uploading the program, so the
+controller can be tuned on the bench.
 
 % =============================================================================
 \section{Hardware Setup}
@@ -190,6 +194,9 @@ the response, runs the step tests (Section~\ref{sec:gui}).\\
 \bottomrule
 \end{tabularx}
 \end{table}
+\IfFileExists{photos/arduino.jpg}{}{\todo{The component photos are provisional crops of the Phase~1
+photo. Replace them with your own (file names in \file{photos/README.md}) and check that the board shown
+as ``12~V DC supply'' really is your supply.}}
 
 \subsection{Visual Sensor}
 The protractor is generated at true scale by \file{phase2/hardware/make\_protractor.py}
@@ -305,8 +312,8 @@ G(s) = K_{dr}\,\frac{180}{\pi}\,\frac{\theta_o(s)}{V_a(s)} = \frac{g}{s\,(s+a)}
 
 \subsection{Discrete PID Controller as Implemented}
 The set-point and the measured angle are both converted to counts, so the error is an exact
-number of encoder counts and is zero when the shaft is on the count nearest to the set-point
-(no hunting for set-points such as $30\deg$ that are not a whole number of counts):
+number of encoder counts. It can be exactly zero, also for set-points such as $30\deg$ that are not
+a whole number of counts:
 \begin{equation}
 e_k = \frac{\operatorname{round}(K_s r_k) - c_k}{K_s}\quad[\text{deg}],
 \end{equation}
@@ -327,15 +334,24 @@ long saturated moves of the large steps.
 \textbf{Dead-zone compensation:} the measured dead zone of the driver and motor
 ($[-45, 55]$~PWM, static friction) would otherwise leave the motor standing still for any PID
 output smaller than the breakaway value. The PID output is therefore passed through the
-inverse of the dead zone, slightly under-compensated ($\approx90\%$) so that the shaft does not
-hunt between counts:
+inverse of the dead zone, slightly under-compensated ($\approx90\%$) to limit hunting between
+counts:
 \begin{equation}
 \text{PWM}_k = \operatorname{round}\Big(\operatorname{sat}_{\pm255}\big(u_k + \DZCf\,[u_k>0] - \DZCr\,[u_k<0]\big)\Big).
 \end{equation}
-For $u_k = 0$ the PWM is zero: the motor is always driven by the PID output and stops because
-that output goes to zero, not because of a threshold on the error (no bang-bang action). The PID
-output limits $[-\Llim, \Ulim]$ leave room for the compensation so that the final command spans
-exactly $\pm255$ and the anti-windup sees the real saturation.
+The motor is always driven by the PID output: there is no threshold on the error and no rule that
+switches the motor off. The PID output limits $[-\Llim, \Ulim]$ leave room for the compensation so
+that the final command spans exactly $\pm255$ and the anti-windup sees the real saturation.
+
+\textbf{At rest} the PID output is small but not exactly zero. In the simulated holds $u$ stays
+between $\restUlo$ and $+\restUhi$~PWM, mostly the integral term, and the compensation raises the
+command to $\restPWMlo$--$\restPWMhi$~PWM in magnitude. This is below the breakaway PWM, so friction
+holds the shaft; on the Phase~1 model it can still move by one or two counts ($\restMove\deg$). The
+PID without compensation is Trial~3 in Section~\ref{sec:tuning}.
+
+\todo{The assignment says the motor should settle because the PID output itself goes to zero. Ask the
+instructor whether the dead-zone compensation is accepted. If it is not, use compensation 0/0 (GUI
+preset~3) for the hardware tests and for the final results in this report.}
 
 \subsection{Closed-Loop Simulink Block Diagram}
 The closed loop is built block by block in Simulink by \file{phase2/matlab/build\_closed\_loop\_model.m}
@@ -346,11 +362,15 @@ K_d, N$, $T_s = 10$~ms, output limits and clamping), dead-zone compensation, dri
 $1/R_a$, torque constant $K_t$, mechanical part $1/(Js+B)$, back-EMF $K_b$), gear ratio $1/N$,
 integrator, rad$\to$deg, and the encoder feedback ($K_s$ and quantization to whole counts).
 
-\paragraph{Simulation tools.} The simulation figures and tables of this section were produced with
-\file{phase2/analysis/dcmotor.py}, a sample-exact replica of this Simulink model (same blocks,
-parameters and discrete PID; the motor is integrated exactly between samples). The MATLAB scripts
-\file{cl\_transfer\_function.m}, \file{tuning\_trials\_sim.m} and \file{run\_performance\_matrix.m}
-reproduce them in Simulink.
+\paragraph{Simulation tools.} The simulation figures and tables of this section were computed with
+\file{dcmotor.py} (folder \file{phase2/analysis}), a Python program with the same blocks, parameters and difference
+equations as this Simulink model (the motor is integrated exactly between samples). The MATLAB
+scripts \file{cl\_transfer\_function.m}, \file{tuning\_trials\_sim.m} and
+\file{run\_performance\_matrix.m} run the same tests in Simulink.
+
+\todo{The Simulink model has not been run yet, and the assignment requires the simulation in Simulink.
+Run the three scripts, check that they give the same numbers (use the Simulink values if they differ)
+and say so here.}
 
 \begin{figure}[H]
 \centering
@@ -439,10 +459,11 @@ comes from friction and quantization. With the derivative filter $N = \Nf$~rad/s
 Arduino, $C(s) = K_p + K_i/s + K_dNs/(s+N)$ and $T(s)$ becomes fourth order with poles
 $-\pFiltRe \pm j\,\pFiltIm$, $-\pReal$ and $-\pFilt$.
 
-\textbf{Verification.} The full block diagram run in \emph{linear mode} (dead zone, saturation and
-quantization switched off) and the reduced transfer function -- discretised with the same
-zero-order hold and PID -- give the same response to within $\verifyErr\deg$
-(Figure~\ref{fig:clverify}), which confirms the reduction. The continuous $T(s)$ is close but
+\textbf{Verification.} The full block diagram, computed with \file{dcmotor.py} in \emph{linear mode}
+(dead zone, saturation and quantization switched off), and the reduced transfer function --
+discretised with the same zero-order hold and PID -- agree to within ${\verifyErr}\deg$
+(Figure~\ref{fig:clverify}), which confirms the reduction. \file{cl\_transfer\_function.m} makes the
+same comparison with the Simulink diagram. The continuous $T(s)$ is close but
 slightly better damped because it ignores the 10~ms sampling. In this unsaturated (linear)
 regime a step overshoots by $\linOSz\%$ (the PID zero at $-\zTwo$ adds overshoot to the
 $\zeta = \zetaCL$ pair); the real steps of the performance matrix are much larger than the
@@ -458,26 +479,27 @@ $\approx\linMaxStep\deg$ for which the PWM stays unsaturated, and their overshoo
 
 \subsection{Tuning in Simulation}
 \label{sec:tuning}
-The gains were tuned on the Simulink model with all nonlinearities in place (saturation, dead
-zone, quantization, 10~ms sampling):
+The gains come from a numerical search (\file{phase2/analysis/tune\_pid.py}) on the model with
+saturation, dead zone, quantization and 10~ms sampling:
 \begin{enumerate}
-  \item $K_p$ was raised until the large steps reach the target in about 0.1--0.2~s; the PWM
-        saturates for errors larger than $\Ulim/K_p \approx 23\deg$, so $K_p$ mainly sets the
-        end of the motion.
-  \item $K_d$ was added to brake the shaft before the target (phase lead). Its ratio to $K_p$
-        sets where braking starts ($e \approx (K_d/K_p)\,\dot\theta$).
-  \item $K_i$ removes the error left by friction; a small value is enough because the plant
-        already contains an integrator.
-  \item The dead-zone compensation removes the slow creep caused by the dead zone.
-  \item The design was checked in the frequency domain on the sampled loop
-        $C(z)\,G_{zoh}(z)$ (Figure~\ref{fig:bode}): phase margin $\PMd\deg$ at $\wcd$~rad/s
-        and gain margin $\GMd$~dB (continuous: $\PMc\deg$). The final gains also passed a
-        robustness check with a second, data-driven model of the driver
-        (Section~\ref{sec:simhw}).
+  \item \tuneTried{} combinations of $K_p$, $K_i$, $K_d$, $N$ and compensation were tried. Those with at
+        least $45\deg$ phase margin and 10~dB gain margin on the sampled loop $C(z)\,G_{zoh}(z)$, and at
+        most 5\% overshoot in the four steps, were kept: \tuneFeasible{} designs.
+  \item These were ranked by settling time and final error, on the Phase~1 model and on the data-driven
+        model of Section~\ref{sec:simhw} with its parameters varied.
+  \item The selected design is number \tuneRank{} of \tuneFeasible{} in this ranking; the designs near the
+        top are practically equivalent. It has a phase margin of $\PMd\deg$ at $\wcd$~rad/s and a gain
+        margin of $\GMd$~dB (Figure~\ref{fig:bode}; continuous loop: $\PMc\deg$).
 \end{enumerate}
+The terms play these roles. $K_p$ sets the end of the motion, because the PWM saturates for errors
+larger than $\Ulim/K_p \approx 23\deg$. $K_d$ brakes the shaft before the target; its ratio to $K_p$
+sets where braking starts ($e \approx (K_d/K_p)\,\dot\theta$). $K_i$ removes the error left by friction;
+a small value is enough because the plant already contains an integrator. The dead-zone compensation
+removes the slow creep inside the dead zone.
+
 Figure~\ref{fig:simtrials} and Table~\ref{tab:simtrials} show four tuning trials for a
 $0\deg\!\to\!90\deg$ step. With P only the shaft overshoots by $\simTrialOSA\%$; adding D removes
-the oscillation but the motor stops $\simTrialEssB\deg$ from the target inside the dead zone;
+the oscillation but the motor stops $\simTrialAbsEssB\deg$ beyond the target, inside the dead zone;
 adding I slowly removes this error ($t_s = \simTrialTsC$~s); the dead-zone compensation gives a
 fast and accurate response ($OS = \simTrialOSD\%$, $t_s = \simTrialTsD$~s). Trial~4 is the most
 suitable and is used in the rest of the report:
@@ -552,7 +574,7 @@ Step test & $OS$ [\%] & $t_s$ [s] & $t_r$ [s] & $e_{ss}$ [deg]\\
 % =============================================================================
 \section{Hardware Results}
 \label{sec:hwresults}
-All hardware tests were run from the GUI (Section~\ref{sec:gui}): the \emph{Tuning trial} tab
+The hardware tests are run from the GUI (Section~\ref{sec:gui}): the \emph{Tuning trial} tab
 records one step with the gains active on the Arduino, the \emph{Performance matrix} tab runs the
 four steps automatically. The exported CSV files are processed with the same metric
 definitions as the simulation, either by \file{make\_report\_figures.py} or, in MATLAB, by
@@ -720,10 +742,16 @@ Table~\ref{tab:matrix}:
         is not seen by the encoder (on the motor shaft) but appears as a difference between the
         protractor reading and the measured angle.
 \end{itemize}
-Running the same closed loop with the data-driven model instead of the Phase~1 model gives
-Table~\ref{tab:modelcmp}: the PID tuned on the Phase~1 model keeps a small overshoot and a fast
-settling also on this more realistic model, which is why the same gains were used on the
-hardware.
+Running the same closed loop with the data-driven model (refitted to all four logs:
+$A = \hwA$~s$^{-1}$, $\omega_{\max} = \hwW$~rad/s, $c = \hwC$~rad/s$^2$) instead of the Phase~1 model gives
+Table~\ref{tab:modelcmp}: overshoot stays small and settling fast. This depends on the motor, though.
+With drive strength, friction, breakaway PWM or top speed changed by 10--30\% (\robTotal{} cases
+including the nominal one, \file{tune\_pid.py}) the overshoot did not exceed $\robOSmax\%$, but only \robMeet{} of the \robTotal{} cases met
+the whole specification: the shaft stopped up to $\robEssMax\deg$ from the target or took up to
+$\robTsMax$~s to settle, and \robNever{} of the steps did not settle within 3~s. The gains are therefore a
+starting point for the hardware, where $K_i$ and the compensation may need adjusting. The model was
+fitted to forward steps at PWM 120--230 only, so its behaviour near standstill and in reverse is an
+assumption.
 
 \begin{table}[H]
 \centering
@@ -797,7 +825,7 @@ set-point and PWM in real time, changes the gains and the compensation live, run
 trials and the performance-matrix test automatically and computes $OS\%$, $t_s$, $t_r$, $t_p$
 and $e_{ss}$ with the same definitions as the simulation, and exports the data as CSV and the
 tables as LaTeX. A \emph{demo} mode runs the same protocol against a simulated motor (all its
-outputs are labelled ``SIMULATED''); it was used to test the GUI before the hardware session.
+outputs are labelled ``SIMULATED''); it was used to test the GUI without hardware.
 
 % =============================================================================
 \section{Software}
@@ -893,10 +921,9 @@ that echoes it (this defines the step instant $t=0$), records for the hold time 
 metrics; for the matrix test this is repeated for the four steps.
 
 \subsection{How the Software Was Checked}
-Before the hardware session the Arduino program was compiled for the ATmega328P and also on a PC
-against a simulated motor and encoder (\file{phase2/arduino/host\_test}): the angle it produces
-agrees with the Simulink-equivalent simulation sample by sample, and all serial commands were
-exercised. The GUI was tested in a browser both in demo mode and connected, through a simulated
+The Arduino program was compiled for the ATmega328P and also on a PC, where it ran against a
+simulated motor and encoder (\file{phase2/arduino/host\_test}): the angle it produces agrees with
+\file{dcmotor.py} to within $0.01\deg$ at every sample, and all serial commands were exercised. The GUI was tested in a browser both in demo mode and connected, through a simulated
 serial port, to that PC build of the Arduino program (\file{phase2/gui/test}).
 
 % =============================================================================
@@ -922,16 +949,18 @@ serial port, to that PC build of the Arduino program (\file{phase2/gui/test}).
 
 % =============================================================================
 \section{Conclusion}
-The geared DC motor was closed in a position loop with a discrete PID controller on the Arduino,
-fed by a quadrature encoder and driven through the L298N, with the set-point entered in a browser
-GUI. The validated Phase~1 model was extended to a Simulink closed-loop block diagram,
-reduced by hand to a third-order transfer function (verified against the full diagram) and used
-to tune the gains $K_p = \Kp$, $K_i = \Ki$, $K_d = \Kd$ with a $\DZCf/\DZCr$~PWM dead-zone
-compensation. In simulation all four steps of the performance matrix settle within $\simTsmax$~s
-with at most $\simOSmax\%$ overshoot, with a $\PMd\deg$ phase margin and a $\GMd$~dB gain margin
-on the sampled loop. The main differences expected on the hardware come from the coasting
-behaviour of the L298N, static friction and the lower top speed, which a data-driven driver model
-fitted to the Phase~1 logs reproduces to within 1\%.
+A position loop was designed for the geared DC motor: a discrete PID controller with dead-zone
+compensation on the Arduino, a quadrature encoder, the L298N driver and a browser GUI for the
+set-point. The closed loop built on the validated Phase~1 model was reduced to a third-order transfer
+function that agrees with the full block diagram, and the gains $K_p = \Kp$, $K_i = \Ki$, $K_d = \Kd$
+with a $\DZCf/\DZCr$~PWM compensation were selected by a numerical search on it. In simulation all four
+steps of the performance matrix settle within $\simTsmax$~s with at most $\simOSmax\%$ overshoot, with a
+$\PMd\deg$ phase margin and a $\GMd$~dB gain margin on the sampled loop. A data-driven model fitted to
+the Phase~1 open-loop logs suggests that the hardware will differ mainly through the coasting of the
+L298N, static friction and a lower top speed.
+
+\todo{Add the hardware result: the measured performance matrix, how it compares with the simulation,
+and the gains finally used on the motor.}
 
 % =============================================================================
 \clearpage

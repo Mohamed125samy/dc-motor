@@ -10,9 +10,10 @@ oral discussion. Follow the parts in order; each step says exactly what to click
 |---|---|
 | Arduino PID program (compiled and tested against a simulated motor) | `phase2/arduino/dc_motor_pid/dc_motor_pid.ino` |
 | GUI (set-point, live plots, gain tuning, automatic step tests, CSV export) | `phase2/gui/motor_gui.html` |
-| Simulink closed loop (built by a script), transfer function, tuning, performance matrix | `phase2/matlab/` |
+| MATLAB scripts that build and run the Simulink closed loop (**not run in MATLAB yet**, see Part 8) | `phase2/matlab/` |
+| Gain search and simulation in Python (source of the simulation numbers in the report) | `phase2/analysis/` |
 | Printable protractor and pointer (visual sensor) | `phase2/hardware/protractor.pdf` |
-| Report draft with all simulation results | `phase2/report/Phase2_Report.pdf` |
+| Report draft with the simulation results | `phase2/report/Phase2_Report.pdf` |
 
 **Still to do (needs your hardware, MATLAB and names)**
 
@@ -24,6 +25,14 @@ oral discussion. Follow the parts in order; each step says exactly what to click
 6. Regenerate the report figures, fill in names and comments, compile the PDF.
 7. Prepare the oral discussion.
 
+> **Ask your instructor before the hardware tests.** The assignment says the motor should
+> settle because the PID output itself goes to zero. Here the PID output at rest is small
+> but not zero, and the dead-zone compensation holds about 40–53 PWM (too little to move the
+> shaft). There is no "stop if the error is small" rule, but whether the compensation is
+> accepted is the instructor's decision. If it is not, use preset 3 (compensation 0/0) as the
+> final design. It is worse: in the 0→90° simulation it needs about 2.2 s to settle instead of
+> 0.14 s, and on the data-driven motor model it is still 1.9° off after 3 s.
+
 Marking (Phase 2): simulation vs hardware 10 %, simulation performance matrix 30 %,
 hardware performance matrix 30 %, oral 20 %, report 10 %. The hardware matrix is worth as
 much as the simulation: do Part 6 carefully.
@@ -32,7 +41,8 @@ much as the simulation: do Part 6 carefully.
 
 ## Part 1 – Get the files
 
-The work is on the branch `claude/eloquent-edison-ixs5qb` of `Mohamed125samy/dc-motor`.
+The work is on the branch `claude/eloquent-edison-ixs5qb` of `Mohamed125samy/dc-motor`. If the
+`main` branch already shows the folders `phase1` and `phase2`, use `main` instead.
 
 **Option A – download.** On GitHub open the repository, switch the branch selector
 (top left, says `main`) to `claude/eloquent-edison-ixs5qb`, then **Code → Download ZIP**.
@@ -269,6 +279,11 @@ simulation column is automatically recomputed with your hardware gains).
 
 ## Part 8 – Simulink (MATLAB R2024b)
 
+> The simulation numbers in the report come from a Python program with the same equations
+> (`phase2/analysis/dcmotor.py`). These MATLAB scripts have never been run in Simulink, and the
+> assignment requires Simulink, so this part is **not optional**: run it, compare the numbers,
+> and commit the generated `dc_motor_closed_loop.slx` to GitHub.
+
 ### 8.1 Build and run the model
 
 1. Start MATLAB and change to the folder:
@@ -315,7 +330,8 @@ Expected simulated matrix (the numbers in the report):
 
 `cl_transfer_function` should print `PM = 45.9 deg at 42.2 rad/s, GM = 13.0 dB`. If your
 Simulink numbers differ slightly (solver tolerance), use the Simulink numbers in the report
-(edit `phase2/report/generated/sim_matrix_rows.tex`) or tell me and I will update the report.
+(edit `phase2/report/generated/sim_matrix_rows.tex` after your last run of
+`make_report_figures.py`, which overwrites that file) or tell me and I will update the report.
 
 ### 8.3 Useful things to do live (also good for the oral)
 ```matlab
@@ -469,20 +485,21 @@ Kdr = 10/255 V/PWM, Ks = 1496/360 = 4.156 counts/deg.
 | Controlled variable, actuator, sensor? | Output-shaft angle; L298N + motor (actuator); Hall quadrature encoder (sensor); protractor = visual sensor. |
 | Why not P only? | P alone stops inside the dead zone (up to 55/Kp ≈ 6° error) and overshoots ≈ 30 %. D brakes before the target; I removes the friction error. |
 | Effect of Kp, Ki, Kd? | ↑Kp: faster, more overshoot, smaller error. ↑Ki: removes ess, more overshoot, slower settling. ↑Kd: less overshoot, more damping, more noise. |
-| Is the dead-zone compensation bang-bang? | No. It is the inverse of the driver's static nonlinearity applied to the PID output; PWM = 0 when u = 0; there is no threshold on the error; at 90 % of breakaway it never moves the motor by itself. |
+| Is the dead-zone compensation bang-bang? | It adds a fixed offset in the direction of the PID output to cancel the driver's dead zone. There is no threshold on the error and nothing switches the motor off. The offset does flip sign with the PID output, but at 90 % of breakaway it is too small to move the motor by itself. (Agree this with the instructor beforehand: see the note at the top of this guide.) |
 | Why anti-windup? | During large steps the PWM saturates; the integrator would accumulate and cause overshoot. Clamping freezes it while saturated in the same direction. |
 | Why a derivative filter (N = 250)? | The encoder moves in 0.24° steps; a raw derivative at 100 Hz jumps 24°/s per count. The filter (time constant 4 ms) limits that noise. |
 | Why Ts = 10 ms? | Same as the Phase 1 logs, far faster than the loop (crossover 42 rad/s ≈ 7 Hz); the margins are computed with the sampling included. |
 | Stability margins? | Discrete loop: PM 45.9° at 42 rad/s, GM 13.0 dB. |
 | Why does T(s) predict ≈ 25 % overshoot but the matrix shows ≈ 1 %? | T(s) is valid only for small steps (< ≈ 7°) where the PWM does not saturate. In the large steps the motor runs at full speed and the PID brakes it before the target. |
-| Steady-state error? | Plant integrator + PID integrator: type 2, zero for steps and ramps in the linear model; on hardware friction and quantization leave ≤ 1–2 counts (≤ 0.5°). |
+| Steady-state error? | Plant integrator + PID integrator: type 2, zero for steps and ramps in the linear model; on hardware friction and quantization leave an error: 1–2 counts (≤ 0.5°) in the nominal simulations, up to 1.2° with more friction. Quote your measured value. |
 | Why ×4 decoding? Ks? | Four times the resolution (0.24° instead of 0.96°); Ks = 1496/360 = 4.156 counts/deg. |
 | Why round the set-point to counts? | So the error can be exactly zero; otherwise a set-point like 30° (124.67 counts) makes the integrator hunt between two counts. |
 | How does the GUI send the set-point? | Chrome's Web Serial API, 115200 baud, text line `S90`; the Arduino clamps it to 0–180°, converts to counts and echoes it in the telemetry. |
 | Why do hardware and simulation differ? | The L298N lets the motor coast when ENA is off (no electrical braking) and its speed saturates with PWM (top speed ≈ 190 rpm, model 256 rpm); static friction 55 > kinetic ≈ 47 PWM; backlash; quantization. A data-driven driver model fitted to the Phase 1 logs (99 % fit) shows this. |
 | Encoder direction reversed? | Positive feedback → the motor runs away. Swap A/B or the motor wires. |
-| Why is PWM ≈ 40–55 while the motor stands still? | A small integral term plus the compensation offset; it stays below the breakaway PWM so the motor does not move. |
-| How were the gains chosen? | Tuned on the Simulink model with all nonlinearities, checked against PM ≥ 45° / GM ≥ 10 dB, robustness-checked on the data-driven model, then confirmed with hardware trials. |
+| Why is PWM ≈ 40–53 while the motor stands still? | The PID output is a few PWM (integral term), not exactly zero, and the compensation adds its offset. The total stays below the breakaway PWM, so friction holds the shaft. |
+| How were the gains chosen? | Numerical search (`phase2/analysis/tune_pid.py`): 1080 combinations, keep PM ≥ 45°, GM ≥ 10 dB and OS ≤ 5 % (118 left), rank by settling time and final error on the Phase 1 model and on a data-driven motor model. Ours is second in that ranking; the best ones are practically equal. Then say what you changed on the bench. |
+| How robust is the design? | In simulation, with drive, friction, breakaway and top speed changed by 10–30 %, overshoot stayed ≤ 2.7 %, but only 4 of 10 cases met the whole specification (settling up to 1.9 s, one step not settled in 3 s). That is why the gains are checked on the real motor. |
 
 ---
 

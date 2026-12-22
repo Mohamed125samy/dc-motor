@@ -5,13 +5,13 @@ shaft is driven to any set-point between 0° and 180° entered in a GUI.
 
 | Phase | Content | Status |
 |---|---|---|
-| **1** – open-loop model | `phase1/`: Simulink model, parameter estimation, logs, report | submitted |
-| **2** – closed-loop PID + GUI | `phase2/`: firmware, GUI, Simulink closed loop, analysis, report | software and simulation done; **hardware tests to run** |
+| **1** – open-loop model | `phase1/`: Simulink model, parameter estimation, logs, report | done |
+| **2** – closed-loop PID + GUI | `phase2/`: firmware, GUI, Simulink closed loop, analysis, report | software written and tested without hardware; **Simulink run and hardware tests to do** |
 
 ## Folder map
 
 ```
-phase1/                         Phase 1 as submitted (model, init_motor.m, CSV logs, All.ino, report)
+phase1/                         Phase 1 files, unchanged (model, init_motor.m, CSV logs, All.ino, report)
 phase2/
   arduino/dc_motor_pid/         Arduino PID position controller (upload this)
   arduino/host_test/            runs the same .ino on a PC against a simulated motor + encoder
@@ -19,7 +19,7 @@ phase2/
   gui/test/                     end-to-end GUI test (Playwright)
   matlab/                       Simulink closed loop (build script), TF reduction, tuning,
                                 performance matrix, simulation-vs-hardware comparison
-  analysis/                     Python replica of the Simulink loop, PID design, report figures
+  analysis/                     Python simulation of the loop, gain search (tune_pid.py), report figures
   hardware/protractor.pdf       printable visual sensor (protractor + pointer), 2 directions
   data/hardware/                put the GUI exports here (hw_matrix.csv, hw_trials.csv, hw_final.csv)
   report/Phase2_Report.pdf      Phase 2 report (LuaLaTeX source next to it)
@@ -27,7 +27,7 @@ phase2/
 Project_Description.pdf         the assignment
 ```
 
-## Final design (simulation, validated Phase 1 model)
+## Final design (simulated with Python on the validated Phase 1 model)
 
 Discrete PID, Ts = 10 ms, x4 quadrature decoding (0.24°/count):
 **Kp = 9 PWM/deg, Ki = 5 PWM/(deg·s), Kd = 0.28 PWM·s/deg, N = 250 rad/s**,
@@ -39,6 +39,10 @@ dead-zone compensation 50/40 PWM, clamping anti-windup.
 | 45° → 90° | 1.1 | 0.11 |
 | 90° → 180° | 0.8 | 0.14 |
 | 180° → 30° | 0.9 | 0.18 |
+
+These are simulation results, not measurements, and they still have to be confirmed in Simulink.
+With the motor parameters changed by 10–30 %, overshoot stayed ≤ 2.7 % but only 4 of 10 cases met
+the whole specification (`tune_pid.py`), so expect to adjust the gains on the bench.
 
 Discrete loop: phase margin 45.9° at 42 rad/s, gain margin 13.0 dB.
 Closed loop (ideal PID): T(s) = (32.15 s² + 1033.3 s + 574.1) / (s³ + 47.10 s² + 1033.3 s + 574.1).
@@ -80,8 +84,8 @@ CSVs `compare_hw_sim` and `plot_hw_trials`. See `phase2/matlab/README.md`.
 
 - The firmware is compiled for the ATmega328P (official Arduino AVR core). It is also built for
   the PC and run against a simulated motor and quadrature encoder:
-  `python3 phase2/arduino/host_test/run_host_test.py`. That run matches the Python replica of
-  the Simulink loop sample by sample and exercises every serial command.
+  `python3 phase2/arduino/host_test/run_host_test.py`. That run agrees with the Python simulation
+  to within 0.01° at every sample and exercises every serial command.
 - The GUI is tested in headless Chromium, both in demo mode and through a mocked Web Serial port
   connected to the PC build of the firmware: `node phase2/gui/test/gui_e2e_test.js <host_sim_rt>`.
 - The MATLAB scripts that do not need Simulink were run in Octave. The Simulink build script

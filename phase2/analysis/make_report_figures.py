@@ -6,9 +6,9 @@ make_report_figures.py - figures, tables and numbers for the Phase 2 report.
 
 Writes phase2/report/figures/*.pdf and phase2/report/generated/*.tex.
 
-Simulation results come from dcmotor.py, a sample-exact replica of the Simulink
-model built by phase2/matlab/build_closed_loop_model.m (same blocks, same
-parameters, same discrete PID). The MATLAB scripts reproduce them in Simulink.
+Simulation results come from dcmotor.py, which has the same blocks, parameters and
+discrete PID as the Simulink model built by phase2/matlab/build_closed_loop_model.m.
+The MATLAB scripts run the same tests in Simulink; compare the two before submitting.
 
 Hardware results: save the GUI exports in phase2/data/hardware/ as
     hw_matrix.csv  - "Export matrix data (CSV)" after "Run matrix test"
@@ -38,6 +38,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import dcmotor as m  # noqa: E402
+import tune_pid  # noqa: E402
 
 FIG = ROOT / "phase2" / "report" / "figures"
 GEN = ROOT / "phase2" / "report" / "generated"
@@ -250,7 +251,8 @@ def fig_cl_verify(d):
     yc *= amp
     nn = min(len(th_bd), len(yz))
     err = np.abs(th_bd[:nn] - yz[:nn]).max()
-    mac("verifyErr", err, "{:.0e}")
+    mant, expo = f"{err:.0e}".split("e")
+    mac("verifyErr", f"{mant}\\times10^{{{int(expo)}}}")
     # linear (unsaturated) step metrics of the reduced loop
     mz = m.step_metrics(k * Ts, yz, 0.0, amp, 0.0)
     mc = m.step_metrics(tc, yc, 0.0, amp, 0.0)
@@ -318,6 +320,7 @@ def fig_sim_trials():
                     f"{fnum(met.tr, 3)} & {fnum(met.os_pct, 1)} & {fnum(met.ts)} \\\\")
         mac("simTrialOS" + "ABCD"[k], met.os_pct, "{:.1f}")
         mac("simTrialEss" + "ABCD"[k], met.ess, "{:.2f}")
+        mac("simTrialAbsEss" + "ABCD"[k], abs(met.ess), "{:.2f}")
         mac("simTrialTs" + "ABCD"[k], met.ts if math.isfinite(met.ts) else float("nan"), "{:.2f}")
     fig.tight_layout()
     save(fig, "fig_sim_trials")
@@ -380,6 +383,28 @@ def fig_final_sim():
     fig.tight_layout()
     save(fig, "fig_final_sim")
     mac("finOS", met.os_pct, "{:.1f}"); mac("finTs", met.ts, "{:.2f}"); mac("finTr", met.tr, "{:.3f}"); mac("finEss", met.ess, "{:.2f}")
+
+
+def rest_and_robustness():
+    """What the controller does at rest, and how the design copes with a different motor."""
+    u, pwm, move = [], [], []
+    for plant in ("linear", "hw"):
+        r = m.run_performance_matrix(G, plant=plant, sequential=True, dzc=DZC)[0][2]
+        for k in range(len(m.PERF_TESTS)):
+            t0 = 0.1 + 3.0 * k
+            s = (r.t >= t0 + 2.5) & (r.t < t0 + 3.0)          # last 0.5 s of each hold
+            u.append(r.p[s] + r.i[s] + r.d[s]); pwm.append(np.abs(r.u[s])); move.append(np.ptp(r.y[s]))
+    u, pwm = np.concatenate(u), np.concatenate(pwm)
+    mac("restUlo", float(u.min()), "{:.0f}"); mac("restUhi", float(u.max()), "{:.0f}")
+    mac("restPWMlo", float(pwm.min()), "{:.0f}"); mac("restPWMhi", float(pwm.max()), "{:.0f}")
+    mac("restMove", float(max(move)), "{:.2f}")
+    rob = tune_pid.robustness()
+    steps = [x for _, ms, _ in rob for x in ms]
+    mac("robTotal", len(rob)); mac("robMeet", sum(ok for *_, ok in rob))
+    mac("robOSmax", max(x.os_pct for x in steps), "{:.1f}")
+    mac("robEssMax", max(abs(x.ess) for x in steps), "{:.1f}")
+    mac("robTsMax", max(x.ts for x in steps if math.isfinite(x.ts)), "{:.1f}")
+    mac("robNever", sum(not math.isfinite(x.ts) for x in steps))
 
 
 # ======================================================================== hardware
@@ -537,6 +562,7 @@ def main():
     fig_sim_trials()
     res = sim_matrix()
     fig_final_sim()
+    rest_and_robustness()
     rows = [f"${th0:.0f}^\\circ\\!\\to\\!{th1:.0f}^\\circ$ & {met.os_pct:.1f} & {met.ts:.2f} & {met.tr:.3f} & "
             f"{met.ess:.2f} \\\\" for th0, th1, _, met in res]
     (GEN / "sim_matrix_rows.tex").write_text("\n".join(rows) + "\n")
