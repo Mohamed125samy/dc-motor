@@ -1,0 +1,89 @@
+% PID design by zero placement. Ready to replace the subsection "Tuning in Simulation" of
+% Phase2_Report.tex:   \input{section_zeros_design.tex}
+% Numbers, table and figure: phase2/analysis/zeros_design.py (Simulink: phase2/matlab/zeros_design.m)
+\subsection{PID Design: Placing the Zeros and Sweeping $K_d$}
+\label{sec:zeros}
+\textbf{Two zeros and one gain.} Written over a common denominator, the PID is
+\begin{equation}
+C(s) = K_p + \frac{K_i}{s} + K_d s = K_d\,\frac{(s+z_1)(s+z_2)}{s},
+\qquad K_p = K_d\,(z_1+z_2),\qquad K_i = K_d\,z_1 z_2 .
+\label{eq:zeros}
+\end{equation}
+Choosing the three gains is therefore the same as choosing two zeros and one gain. The zeros fix the shape
+of the root locus; $K_d$ then moves the closed-loop poles along it.
+
+\textbf{Large zero, $z_1 = 30$.} This zero belongs to the derivative action and decides when the controller
+starts to brake: the P and D terms cancel when the remaining error is $e = \dot\theta/z_1$. Leaving out
+the slow integral part, the plant $G(s) = g/[s(s+a)]$ with $a = \plantA$ gives
+\begin{equation}
+s^2 + (a + gK_d)\,s + gK_d z_1 = 0,\qquad
+\zeta = \frac{a + gK_d}{2\sqrt{gK_d z_1}},\qquad
+\zeta_{\min} = \sqrt{\frac{a}{z_1}}\;\;\text{at } gK_d = a .
+\end{equation}
+We want $\zeta \ge 0.707$ for every $K_d$, so that the gain can be chosen freely afterwards. This requires
+$z_1 \le 2a = 29.9$, hence $z_1 = 30$ ($\zeta_{\min} = 0.706$). In Figure~\ref{fig:zeros}(a) the locus is a
+circle around $-30$ that just touches the $\zeta = 0.707$ lines. A smaller zero gives more damping but less
+proportional action: in simulation (with $K_d = 0.30$) $z_1 = 15$, 20 and 25 settled too slowly. With
+$z_1 = 35$ and 40 the phase margin dropped to $41.8\deg$ and $38.2\deg$.
+
+\textbf{Small zero, $z_2 = 0.5$.} The integral action adds a pole at $s = 0$, which costs phase. The zero is
+placed next to it so that the two almost cancel during the transient. The value 0.5 is 30 times smaller than
+the motor pole and costs only $0.7\deg$ of phase at the crossover frequency. It should not be smaller than
+necessary, because $K_i$ is proportional to $z_2$ and the integral term removes the error left by friction.
+In simulation $z_2 = 0.1$, 0.25 and 0.5 met the specification, while 0.75 and above took longer than 0.5~s to
+settle. The largest value that passed was used, because it gives the strongest integral action.
+
+\textbf{Sweep of $K_d$.} With both zeros fixed only $K_d$ is unknown, with $K_p = 30.5\,K_d$ and
+$K_i = 15\,K_d$. $K_d$ was increased from 0.05 to 0.50 in steps of 0.01. For each value the four steps of the
+performance matrix were simulated with saturation, dead zone, compensation and encoder counts, and the
+margins of the sampled loop were computed (Table~\ref{tab:zeros}, Figure~\ref{fig:zeros}(b) and (c)).
+\begin{itemize}
+  \item Below $K_d = 0.27$ the shaft stops just outside the $\pm2\%$ band and the integral term needs about
+        1~s or more to bring it back, so $t_s > 0.5$~s.
+  \item Above $K_d = 0.31$ the phase margin is below $45\deg$.
+  \item Between 0.27 and 0.31 every requirement is met. We chose $K_d = 0.30$: only 0.30 and 0.31 also met
+        the specification on the data-driven motor model of Section~\ref{sec:simhw}, and 0.30 has the larger
+        phase margin.
+\end{itemize}
+These limits are approximate. Near them, passing or failing is decided by one encoder count ($0.24\deg$),
+so any $K_d$ close to 0.3 behaves practically the same.
+
+\begin{figure}[H]
+\centering
+\includegraphics{figures/fig_zeros_design.pdf}
+\caption[Root locus and sweep of $K_d$]{Design with zeros at $-30$ and $-0.5$: (a) root locus, (b) phase margin
+and (c) longest settling time of the four steps against $K_d$. Green: values that meet every requirement.}
+\label{fig:zeros}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Sweep of $K_d$ with $z_1 = 30$ and $z_2 = 0.5$ (worst value of the four steps).}
+\label{tab:zeros}
+\small
+\begin{tabular}{@{}ccc|cc|ccc|c@{}}
+\toprule
+$K_d$ & $K_p$ & $K_i$ & PM [deg] & GM [dB] & $OS$ [\%] & $t_s$ [s] & $|e_{ss}|$ [deg] & all met?\\
+\midrule
+\rowsfrom{generated/zeros_sweep_rows.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Remaining constants.}
+\begin{itemize}
+  \item $K_p = 0.30\,(30 + 0.5) = 9.15$ and $K_i = 0.30 \times 30 \times 0.5 = 4.5$, from (\ref{eq:zeros}).
+  \item $N = 250$~rad/s (derivative filter). A lower $N$ filters more encoder noise but delays the D action.
+        Of the values tested (50 to 1000), 250 is the lowest that keeps the phase margin above $45\deg$; 200
+        gives $44.3\deg$. With the filter the large zero moves from $-30$ to $-26.7$, which is included in
+        the margins of Table~\ref{tab:zeros}.
+  \item Dead-zone compensation 50/40~PWM: about 90\% of the measured breakaway values 55/45.
+  \item PID output limits: $255 - 50 = 205$ and $255 - 40 = 215$~PWM.
+  \item $T_s = 10$~ms, as in the Phase~1 recordings: about 14 samples per period at the crossover frequency
+        (44~rad/s).
+\end{itemize}
+The root locus is linear theory, and the PWM saturates during the large steps. It was therefore used only to
+place the zeros; $K_d$ was chosen from the full simulation.
+
+\todo{These numbers were computed with \file{zeros\_design.py}. Run \file{zeros\_design.m} to repeat the sweep in
+Simulink, and use the Simulink values if they differ.}
