@@ -169,7 +169,8 @@ def main():
           f"{f.kp * 2 * COUNT:.1f}, 3 counts ({3 * COUNT:.2f} deg) {f.kp * 3 * COUNT:.1f} PWM")
     area, two = a / (g * KD * Z1), 100 * 2 * COUNT / 45
     print(f"  error area on the way up {area:.4f} s  ->  tail {100 * area:.2f} % x z2;  2 counts = {two:.2f} % of 45 deg")
-    print(f"  {100 * area:.2f} z2 + {two:.2f} <= 2   ->  z2 <= {(2 - two) / (100 * area):.2f}")
+    print(f"  {100 * area:.2f} z2 + {two:.2f} <= 2   ->  z2 <= {(2 - two) / (100 * area):.2f}"
+          f"   (Kd = 0.27: {(2 - two) * 0.27 / KD / (100 * area):.2f},  Kd = 0.31: {(2 - two) * 0.31 / KD / (100 * area):.2f})")
     print(f"  phase cost at crossover {up(math.atan(Z2 / crossover(f, m.TS))):.1f} deg;  poles without / with integral term: "
           f"{np.round(np.roots([1, a + g * KD, g * KD * Z1]), 2)[0]:.2f} / {closed_loop_poles(KD)[0]:.2f}, {closed_loop_poles(KD)[2].real:.3f}")
     print(f"  phase margin 45 deg reached at z2 = {brentq(lambda z: phase_margin(gains(z2=z)) - 45, 0.5, 6):.1f}")

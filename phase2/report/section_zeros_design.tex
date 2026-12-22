@@ -4,7 +4,9 @@
 \label{sec:zeros}
 Five steps lead from the motor model (\ref{eq:G}) and the limits of Section~\ref{sec:intro} to every constant of
 the controller. The formulas use the linear model, so each result was also checked in the full simulation
-(saturation, dead zone, compensation, encoder counts and 10~ms sampling). Table~\ref{tab:zsummary} lists the results.
+(saturation, dead zone, compensation, encoder counts and 10~ms sampling). Some steps need a value that is found in a
+later one (Step~3 uses $K_d$, Step~4 the filter and the compensation). The numbers given here are those recalculated
+with the final values. Table~\ref{tab:zsummary} lists the results.
 
 \paragraph{Step 1: write the PID with zeros.} Over a common denominator
 \begin{equation}
@@ -38,7 +40,7 @@ $\zeta/\sqrt{1-\zeta^2} = \ln 20/\pi = 0.954$, that is $\zeta = 0.690$. The cond
 \sqrt{\frac{a}{z_1}} \ge 0.690 \quad\Rightarrow\quad z_1 \le \frac{\plantA}{0.690^2} = 31.4 .
 \end{equation}
 With such a zero the poles are well damped for \emph{every} $K_d$. Below the limit a larger zero is better, because
-$K_p = K_d(z_1+z_2)$ grows with it and $K_p$ has to overcome friction. We took $z_1 = 30$, which is also twice the
+for a given $K_d$ the gain $K_p = K_d(z_1+z_2)$ grows with it and $K_p$ has to overcome friction. We took $z_1 = 30$, which is also twice the
 motor pole ($2a = 29.9$) and gives $\zeta_{\min} = 0.706$. Figure~\ref{fig:zeros}(a) shows the same: eliminating $gK_d$
 from the sum $-(a+gK_d)$ and the product $gK_dz_1$ of the two poles $\sigma \pm j\omega$ gives the circle
 $(\sigma+z_1)^2 + \omega^2 = z_1(z_1-a)$, and it just touches the lines $\zeta = 0.707$.
@@ -81,7 +83,8 @@ together with the two counts that friction can hold ($0.48\deg$, or 1.07\% of th
 \begin{equation}
 1.55\,z_2 + 1.07 \le 2 \quad\Rightarrow\quad z_2 \le 0.60 .
 \end{equation}
-Below the limit a larger zero is again better, because $K_i = K_dz_1z_2$ removes the friction error faster. We took
+For the other values of $K_d$ that Step~4 allows, the limit lies between 0.58 and 0.66. Below it a larger zero is again
+better, because $K_i = K_dz_1z_2$ removes the friction error faster. We took
 $z_2 = 0.5$. With the wider dead zone above, the error is then at most $0.48\deg$ after 3~s and $0.24\deg$ after 6~s.
 
 \emph{Check.} $z_2$ was simulated in steps of 0.05. Every value up to 0.60 meets the requirements; 0.65 is the first that
