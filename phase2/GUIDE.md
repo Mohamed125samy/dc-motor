@@ -11,7 +11,7 @@ oral discussion. Follow the parts in order; each step says exactly what to click
 | Arduino PID program (compiled and tested against a simulated motor) | `phase2/arduino/dc_motor_pid/dc_motor_pid.ino` |
 | GUI (set-point, live plots, gain tuning, automatic step tests, CSV export) | `phase2/gui/motor_gui.html` |
 | MATLAB scripts that build and run the Simulink closed loop (**not run in MATLAB yet**, see Part 8) | `phase2/matlab/` |
-| Gain search and simulation in Python (source of the simulation numbers in the report) | `phase2/analysis/` |
+| PID design and simulation in Python (source of the simulation numbers in the report) | `phase2/analysis/` |
 | Printable protractor and pointer (visual sensor) | `phase2/hardware/protractor.pdf` |
 | Report draft with the simulation results | `phase2/report/Phase2_Report.pdf` |
 
@@ -27,11 +27,11 @@ oral discussion. Follow the parts in order; each step says exactly what to click
 
 > **Ask your instructor before the hardware tests.** The assignment says the motor should
 > settle because the PID output itself goes to zero. Here the PID output at rest is small
-> but not zero, and the dead-zone compensation holds about 40–53 PWM (too little to move the
+> but not zero, and the dead-zone compensation holds about 40–55 PWM (too little to move the
 > shaft). There is no "stop if the error is small" rule, but whether the compensation is
 > accepted is the instructor's decision. If it is not, use preset 3 (compensation 0/0) as the
-> final design. It is worse: in the 0→90° simulation it needs about 2.2 s to settle instead of
-> 0.14 s, and on the data-driven motor model it is still 1.9° off after 3 s.
+> final design. It is worse: in the 0→90° simulation it needs about 2.6 s to settle instead of
+> 0.15 s, and it is still about 1.5° off after 3 s.
 
 Marking (Phase 2): simulation vs hardware 10 %, simulation performance matrix 30 %,
 hardware performance matrix 30 %, oral 20 %, report 10 %. The hardware matrix is worth as
@@ -143,8 +143,8 @@ Keep the encoder wires short and away from the motor wires (electrical noise giv
      go to Part 5.2.
 5. **Close the Serial Monitor** before opening the GUI (only one program can use the port).
 
-Default settings in the program (you normally do not change them): Kp = 9, Ki = 5, Kd = 0.28,
-N = 250, compensation 50/40, Ts = 10 ms, ×4 encoder decoding (1496 counts per revolution).
+Default settings in the program (you normally do not change them): Kp = 8.54, Ki = 4.2,
+Kd = 0.28, N = 250, compensation 50/40, Ts = 10 ms, ×4 encoder decoding (1496 counts per revolution).
 
 ---
 
@@ -155,7 +155,7 @@ N = 250, compensation 50/40, Ts = 10 ms, ×4 encoder decoding (1496 counts per r
 1. Open `phase2/gui/motor_gui.html` with **Chrome or Edge** (right-click → Open with).
 2. Click **Connect Arduino**, pick the port (e.g. "USB-SERIAL CH340 (COM5)") → Connect.
 3. Wait about 2 s (the Uno restarts when the port opens). The pill turns green
-   ("Connected"), *Active on Arduino: Kp=9 …* appears and the plots start moving.
+   ("Connected"), *Active on Arduino: Kp=8.54 …* appears and the plots start moving.
 
 > Every time the GUI connects, the Uno restarts and **the current shaft position becomes 0°**.
 > Always zero the pointer (5.4) after connecting.
@@ -208,10 +208,10 @@ Do every test with the 12 V supply on, the motor enabled and the pointer zeroed.
 
    | Preset | Kp | Ki | Kd | Comp. | What to expect (prediction from the models) |
    |---|---|---|---|---|---|
-   | Trial 1 · P only | 9 | 0 | 0 | 0/0 | ≈ 30 % overshoot, oscillates, stops 1–3° off |
-   | Trial 2 · PD | 9 | 0 | 0.28 | 0/0 | little overshoot, stops 1–5° from 90° (dead zone) |
-   | Trial 3 · PID | 9 | 5 | 0.28 | 0/0 | similar, then creeps slowly toward 90° |
-   | Trial 4 · PID + comp. | 9 | 5 | 0.28 | 50/40 | < 2 % overshoot, settles in ≈ 0.2 s, error ≤ 0.5° |
+   | Trial 1 · P only | 8.54 | 0 | 0 | 0/0 | ≈ 30 % overshoot, oscillates, stops 3–5° off |
+   | Trial 2 · PD | 8.54 | 0 | 0.28 | 0/0 | 1–6 % overshoot, then stops 1–5° past 90° (dead zone) |
+   | Trial 3 · PID | 8.54 | 4.2 | 0.28 | 0/0 | similar, then creeps back slowly (still ≈ 1.5° off after 3 s) |
+   | Trial 4 · PID + comp. | 8.54 | 4.2 | 0.28 | 50/40 | < 2 % overshoot, settles in ≈ 0.2 s, error ≤ 0.5° |
 
 4. **Export trials (CSV)** → the browser downloads `trials_<date>.csv`. Rename it to
    **`hw_trials.csv`** and put it in `phase2/data/hardware/`.
@@ -260,14 +260,32 @@ Also record a 30-second phone video of the matrix test: useful in the oral if th
 Change values in the GUI and click **Apply gains** / **Apply comp.** (no re-upload needed).
 Change one thing at a time and repeat the 0→90 trial.
 
+**First change only Kd and keep the zeros at −30 and −0.5**, so that the design in report Section 4.5
+stays valid. Take a whole row of this table:
+
+| Kd | Kp = 30.5 · Kd | Ki = 15 · Kd |
+|---|---|---|
+| 0.27 | 8.24 | 4.05 |
+| **0.28** | **8.54** | **4.2** |
+| 0.29 | 8.85 | 4.35 |
+| 0.30 | 9.15 | 4.5 |
+| 0.31 | 9.46 | 4.65 |
+
 | What you see | What to change |
 |---|---|
-| Overshoot > 5 %, pointer swings past the target | Kd +0.05 to +0.1, or Kp −1 to −2 |
-| Slow, smooth approach, no overshoot | Kp +1 to +2 (and Kd in proportion) |
-| Stops 1–3° short and creeps slowly | Ki → 10–20, or compensation closer to breakaway (e.g. 52/43) |
-| Buzzing or hunting by ±1–2 counts at rest | compensation lower (e.g. 45/36), or Ki / Kd lower |
-| High-frequency chatter while moving | Kd lower, or N lower (150) |
+| Stops more than 0.5° from the target, or creeps slowly | Kd = 0.30 or 0.31 (row above), then compensation closer to breakaway (e.g. 52/43) |
+| Overshoot > 5 %, pointer swings past the target | Kd = 0.31 (row above); if that is not enough, Kp −1 to −2 |
+| Slow, smooth approach, no overshoot | Kp +1 |
+| Buzzing or hunting by ±1–2 counts at rest | compensation lower (e.g. 45/36) |
+| High-frequency chatter while moving | Kd = 0.27 (row above), or N = 200 |
 | Small set-point changes do nothing | compensation too low: run the breakaway test again |
+
+The first two rows were tested in simulation on motors that differ from the model: with Kd = 0.31
+instead of 0.28, 5 of 10 instead of 2 of 10 met the specification. A larger Ki did not help
+there: with Ki = 8 to 12 most of these motors settled more slowly.
+
+If you change Kp or Ki alone, the zeros move. Calculate them again as the roots of
+Kd·s² + Kp·s + Ki = 0 and write in report Section 5.1 which gains you used on the motor and why.
 
 If you change the final gains, use the **same** gains for 6.2, 6.3 and the simulation
 (`compare_hw_sim.m` and `make_report_figures.py` read the gains from the CSV header, so the
@@ -312,8 +330,9 @@ simulation column is automatically recomputed with your hardware gains).
 | Command | Produces | Report |
 |---|---|---|
 | `cl_transfer_function` | T(s) coefficients, poles, zeros, ωn, ζ, margins; `cl_tf_verification.png` (full diagram vs reduced TF) | 4.4 |
-| `tuning_trials_sim` | the four simulated trials + table; `tuning_trials_sim.png` | 4.5 |
-| `run_performance_matrix` | simulated matrix; `sim_matrix.csv/.tex/.png` | 4.6 |
+| `zeros_design` | the PID design: limits of the two zeros, root locus, sweep of Kd (18 simulations), final gains | 4.5 |
+| `tuning_trials_sim` | the four simulated trials + table; `tuning_trials_sim.png` | 4.6 |
+| `run_performance_matrix` | simulated matrix; `sim_matrix.csv/.tex/.png` | 4.7 |
 | `compare_hw_sim` | sim vs hardware table and figure from `../data/hardware/hw_matrix.csv` | 5.3 |
 | `plot_hw_trials` | hardware trial graphs from `../data/hardware/hw_trials.csv` | 5.1 |
 
@@ -322,11 +341,12 @@ Expected simulated matrix (the numbers in the report):
 | Step | OS [%] | ts [s] |
 |---|---|---|
 | 0→45 | 1.6 | 0.11 |
-| 45→90 | 1.1 | 0.11 |
-| 90→180 | 0.8 | 0.14 |
-| 180→30 | 0.9 | 0.18 |
+| 45→90 | 1.6 | 0.12 |
+| 90→180 | 1.1 | 0.15 |
+| 180→30 | 1.1 | 0.18 |
 
-`cl_transfer_function` should print `PM = 45.9 deg at 42.2 rad/s, GM = 13.0 dB`. If your
+`cl_transfer_function` should print `PM = 47.3 deg at 41.5 rad/s, GM = 13.2 dB`, and `zeros_design`
+should end with `Kd = 0.28`, `Kp = 8.54` and `Ki = 4.20`. If your
 Simulink numbers differ slightly (solver tolerance), use the Simulink numbers in the report
 (edit `phase2/report/generated/sim_matrix_rows.tex` after your last run of
 `make_report_figures.py`, which overwrites that file) or tell me and I will update the report.
@@ -418,7 +438,7 @@ installs missing packages automatically on the first run).
 On Overleaf: upload the **whole repository** as a ZIP (the report includes the code from
 `../arduino`, `../gui` and `../matlab`), set the main document to
 `phase2/report/Phase2_Report.tex` and **Menu → Compiler → LuaLaTeX**. The free plan's compile
-time limit may be too short for this 42-page report; compile locally if it times out.
+time limit may be too short for this 46-page report; compile locally if it times out.
 
 ### 9.3 Edit by hand
 
@@ -426,10 +446,13 @@ time limit may be too short for this 42-page report; compile locally if it times
    `Student 1`).
 2. **Orange "To complete" boxes** (search for `\todo{`): replace each box with your own text:
    - 2.1: delete it once the pin numbers match your wiring;
+   - 4.2: delete it once the instructor has accepted the dead-zone compensation;
+   - 4.3 and 4.5: delete them after Part 8; if the Simulink values differ, use them in the text and tables;
    - 5.1: one or two sentences per trial and which gains are most suitable;
    - end of 5.4: compare the hardware and simulation matrix step by step and explain the
      differences (the bullet points above it give the reasons: top speed, coasting, static
-     friction, backlash).
+     friction, backlash);
+   - 9 (Conclusion): add the hardware result.
    - The boxes in 5.2/5.3 that ask for the CSV files disappear by themselves once the files exist.
 3. Replace the GUI screenshot and the photos if you did not use the file names of 6.5.
 4. Read the whole PDF once: every orange dot (●) in a table means a missing hardware value.
@@ -443,10 +466,10 @@ time limit may be too short for this 42-page report; compile locally if it times
 | 3 | control action, actuator, sensor, controlled variable | 3.2 | – |
 | 4 | photo of the whole set-up | 2.1 | `photos/setup.jpg` |
 | 5 | photo, name and function of each component | 2.2 | component photos |
-| 6 | four tuning graphs with gains, ess, tr, OS, ts | 4.5 (sim), 5.1 (hw) | 6.1 + text |
+| 6 | four tuning graphs with gains, ess, tr, OS, ts | 4.6 (sim), 5.1 (hw) | 6.1 + text |
 | 7 | final response graph | 5.2 | 6.2 |
 | 8 | performance matrix sim vs hardware | 5.3 | 6.3 + comments |
-| 9 | Simulink diagram, reduction, simulated responses | 4.3–4.6 | screenshot from 8.1 |
+| 9 | Simulink diagram, reduction, simulated responses | 4.3, 4.4, 4.7 (PID design: 4.5) | screenshot from 8.1 |
 | 10 | GUI screenshot and how it sends the set-point | 6 | `photos/gui.png` |
 | 11 | complete Arduino and GUI code | Appendices A–C | – |
 | 12 | flow chart | 7.1 | – |
@@ -469,9 +492,9 @@ Kdr = 10/255 V/PWM, Ks = 1496/360 = 4.156 counts/deg.
 
    T(s) = g(Kd s² + Kp s + Ki) / (s³ + (a + g Kd) s² + g Kp s + g Ki), with g = 114.81, a = 14.95.
 
-   With Kp = 9, Ki = 5, Kd = 0.28:
-   **T(s) = (32.15 s² + 1033.3 s + 574.1) / (s³ + 47.10 s² + 1033.3 s + 574.1)**.
-   Poles −23.26 ± j21.58 (ωn = 31.7 rad/s, ζ = 0.73) and −0.570; zeros −31.58 and −0.566.
+   With Kp = 8.54, Ki = 4.2, Kd = 0.28:
+   **T(s) = (32.15 s² + 980.5 s + 482.2) / (s³ + 47.10 s² + 980.5 s + 482.2)**.
+   Poles −23.30 ± j20.35 (ωn = 30.9 rad/s, ζ = 0.75) and −0.504; zeros −30 and −0.5.
    T(0) = 1 → zero steady-state error to a step.
 
 ---
@@ -486,18 +509,24 @@ Kdr = 10/255 V/PWM, Ks = 1496/360 = 4.156 counts/deg.
 | Is the dead-zone compensation bang-bang? | It adds a fixed offset in the direction of the PID output to cancel the driver's dead zone. There is no threshold on the error and nothing switches the motor off. The offset does flip sign with the PID output, but at 90 % of breakaway it is too small to move the motor by itself. (Agree this with the instructor beforehand: see the note at the top of this guide.) |
 | Why anti-windup? | During large steps the PWM saturates; the integrator would accumulate and cause overshoot. Clamping freezes it while saturated in the same direction. |
 | Why a derivative filter (N = 250)? | The encoder moves in 0.24° steps; a raw derivative at 100 Hz jumps 24°/s per count. The filter (time constant 4 ms) limits that noise. |
-| Why Ts = 10 ms? | Same as the Phase 1 logs, far faster than the loop (crossover 42 rad/s ≈ 7 Hz); the margins are computed with the sampling included. |
-| Stability margins? | Discrete loop: PM 45.9° at 42 rad/s, GM 13.0 dB. |
-| Why does T(s) predict ≈ 25 % overshoot but the matrix shows ≈ 1 %? | T(s) is valid only for small steps (< ≈ 7°) where the PWM does not saturate. In the large steps the motor runs at full speed and the PID brakes it before the target. |
-| Steady-state error? | Plant integrator + PID integrator: type 2, zero for steps and ramps in the linear model; on hardware friction and quantization leave an error: 1–2 counts (≤ 0.5°) in the nominal simulations, up to 1.2° with more friction. Quote your measured value. |
+| Why Ts = 10 ms? | Same as the Phase 1 logs, far faster than the loop (crossover 41.5 rad/s ≈ 7 Hz); the margins are computed with the sampling included. A phase margin of 45° needs Ts ≤ 11.2 ms. |
+| Stability margins? | Discrete loop: PM 47.3° at 41.5 rad/s, GM 13.2 dB. |
+| Why does the linear loop predict ≈ 24 % overshoot but the matrix shows 1–2 %? | T(s) is valid only for small steps (< ≈ 7°) where the PWM does not saturate. In the large steps the motor runs at full speed and the PID brakes it before the target. Small steps do overshoot: about 1.5° for a step of 5–10° in the simulation. |
+| Steady-state error? | Plant integrator + PID integrator: type 2, zero for steps and ramps in the linear model; on hardware friction and quantization leave an error: 1–2 counts (≤ 0.5°) on the Phase 1 model, up to 3 counts (0.7°) on the data-driven model and up to 1.3° with changed parameters. Quote your measured value. |
 | Why ×4 decoding? Ks? | Four times the resolution (0.24° instead of 0.96°); Ks = 1496/360 = 4.156 counts/deg. |
 | Why round the set-point to counts? | So the error can be exactly zero; otherwise a set-point like 30° (124.67 counts) makes the integrator hunt between two counts. |
 | How does the GUI send the set-point? | Chrome's Web Serial API, 115200 baud, text line `S90`; the Arduino clamps it to 0–180°, converts to counts and echoes it in the telemetry. |
 | Why do hardware and simulation differ? | The L298N lets the motor coast when ENA is off (no electrical braking) and its speed saturates with PWM (top speed ≈ 190 rpm, model 256 rpm); static friction 55 > kinetic ≈ 47 PWM; backlash; quantization. A data-driven driver model fitted to the Phase 1 logs (99 % fit) shows this. |
 | Encoder direction reversed? | Positive feedback → the motor runs away. Swap A/B or the motor wires. |
-| Why is PWM ≈ 40–53 while the motor stands still? | The PID output is a few PWM (integral term), not exactly zero, and the compensation adds its offset. The total stays below the breakaway PWM, so friction holds the shaft. |
-| How were the gains chosen? | Numerical search (`phase2/analysis/tune_pid.py`): 1080 combinations, keep PM ≥ 45°, GM ≥ 10 dB and OS ≤ 5 % (118 left), rank by settling time and final error on the Phase 1 model and on a data-driven motor model. Ours is second in that ranking; the best ones are practically equal. Then say what you changed on the bench. |
-| How robust is the design? | In simulation, with drive, friction, breakaway and top speed changed by 10–30 %, overshoot stayed ≤ 2.7 %, but only 4 of 10 cases met the whole specification (settling up to 1.9 s, one step not settled in 3 s). That is why the gains are checked on the real motor. |
+| Why is PWM ≈ 40–55 while the motor stands still? | The PID output is a few PWM (integral term), not exactly zero, and the compensation adds its offset. The total does not exceed the breakaway PWM (55 forward, 45 reverse), so friction holds the shaft. |
+| How were the gains chosen? | We wrote the PID as Kd(s + z1)(s + z2)/s, so Kp = Kd(z1 + z2) and Ki = Kd·z1·z2. The zeros 30 and 0.5 follow from two calculations, Kd = 0.28 from a sweep in the simulation. Then Kp = 0.28·30.5 = 8.54 and Ki = 0.28·15 = 4.2. The derivation is in report Section 4.5: practise it on paper. |
+| Why is z1 = 30? | Damping. Without the I term, ζ = (a + gKd)/(2√(gKd·z1)) is never less than √(a/z1). An overshoot of 5 % needs ζ ≥ 0.69, so z1 ≤ 14.95/0.69² = 31.4. We take it as large as allowed because Kp grows with it, and Kp has to overcome friction. |
+| Why is z2 = 0.5? | The I term must be zero at rest, so what it collects on the way up comes back as an overshoot tail of 1.55 %·z2. The tail plus two encoder counts (1.07 % of 45°) must fit in the ±2 % band, so z2 ≤ 0.60. We take it as large as allowed because Ki removes the friction error faster. |
+| Why is Kd = 0.28? | With both zeros fixed, only 0.27 to 0.31 meets everything. Below it the shaft stops 4 counts too far and needs more than 0.5 s to settle; above it the phase margin is less than 45°. 0.28 settles fastest (0.18 s). |
+| Where do 5 %, 0.5 s, 0.5° and 45° come from? | The assignment gives no limits, so we set them. 5 % of 45° is 2.3° on the protractor; 0.5 s is about three times the shortest possible time for 150° (0.18 s); 0.5° is two encoder counts; 45° allows 19 ms of additional delay in the loop. |
+| The closed loop also has zeros. Is the 5 % formula still valid? | Not exactly: it counts only the poles, so small steps overshoot more. The four large steps saturate the PWM, and there the braking limit decides: z1 ≤ 2a = 29.9, the same value. The simulation confirms 1–2 % overshoot for these steps. |
+| Did you check the result another way? | Yes. A numerical search over 1080 gain combinations (`phase2/analysis/tune_pid.py`), which knows nothing about our zeros, ends close to them: its best design (Kp = 8, Ki = 5, Kd = 0.25) has zeros at −31.4 and −0.64. |
+| How robust is the design? | In simulation, with drive, friction, breakaway and top speed changed by 10–30 %, overshoot stayed ≤ 2.7 %, but only 2 of 10 cases met the whole specification (settling up to 2.2 s, one step not settled in 3 s, error up to 1.3°). That is why Kd is checked on the real motor (Part 7). |
 
 ---
 

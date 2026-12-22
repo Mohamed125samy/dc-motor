@@ -4,10 +4,10 @@
 clear; clc;
 P0 = phase2_params();
 trials = { ...
-    'Trial 1: P only',                 9, 0, 0,    0,  0;
-    'Trial 2: PD',                     9, 0, 0.28, 0,  0;
-    'Trial 3: PID (no compensation)',  9, 5, 0.28, 0,  0;
-    'Trial 4: PID + dead-zone comp.',  9, 5, 0.28, 50, 40};
+    'Trial 1: P only',                 P0.Kp, 0,     0,     0,  0;
+    'Trial 2: PD',                     P0.Kp, 0,     P0.Kd, 0,  0;
+    'Trial 3: PID (no compensation)',  P0.Kp, P0.Ki, P0.Kd, 0,  0;
+    'Trial 4: PID + dead-zone comp.',  P0.Kp, P0.Ki, P0.Kd, P0.DZC_fwd, P0.DZC_rev};
 th0 = 0; th1 = 90; t_step = 0.1; t_rec = 3;
 figure('Name', 'Tuning trials (simulation)');
 fprintf('%-32s %5s %5s %5s %7s | %8s %7s %7s %7s\n', 'trial', 'Kp', 'Ki', 'Kd', 'comp', 'ess[deg]', 'tr [s]', 'OS [%]', 'ts [s]');

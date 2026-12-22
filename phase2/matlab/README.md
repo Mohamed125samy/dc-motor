@@ -11,7 +11,7 @@ Developed for MATLAB **R2024b** with Simulink and the Control System Toolbox
 | 4 | `run_performance_matrix.m` | Simulated performance matrix 0→45→90→180→30° (`sim_matrix.csv/.tex/.png`). | 8 |
 | 5 | `compare_hw_sim.m` | Reads the GUI export *Export matrix data (CSV)* (default `../data/hardware/hw_matrix.csv`), re-runs the simulation with the gains that were active on the Arduino, and prints/plots simulation vs hardware side by side (`compare_matrix.tex`, `compare_hw_sim.png`). | 8 |
 | 6 | `plot_hw_trials.m` | Reads the GUI export *Export trials (CSV)* (default `../data/hardware/hw_trials.csv`) and plots each hardware trial with its gains and metrics (`hw_trials.png`). | 6 |
-| – | `zeros_design.m` | Alternative PID design: zeros placed at −30 and −0.5, root locus, then a sweep of Kd on the Simulink model. The matching report text is `../report/section_zeros_design.tex`. | 6, 9 |
+| – | `zeros_design.m` | The PID design of report Section 4.5: limits for the zeros −30 and −0.5, root locus, then a sweep of Kd on the Simulink model. Prints the final gains. | 6, 9 |
 
 Helpers: `phase2_params.m` (all parameters and the final gains: edit here),
 `init_phase2.m` (copies them to the base workspace; the model's PreLoadFcn),

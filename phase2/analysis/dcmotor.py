@@ -74,8 +74,9 @@ def dead_zone(u: float, lo: float = DZ_LO, hi: float = DZ_HI) -> float:
     return 0.0
 
 
-# Final design (phase2/analysis/tune_pid.py) - also the firmware defaults
-FINAL_KP, FINAL_KI, FINAL_KD, FINAL_N = 9.0, 5.0, 0.28, 250.0
+# Final design (phase2/analysis/zeros_design.py) - also the firmware defaults.
+# PID zeros at -30 and -0.5 1/s with Kd = 0.28:  Kp = Kd (30 + 0.5),  Ki = Kd * 30 * 0.5
+FINAL_KP, FINAL_KI, FINAL_KD, FINAL_N = 8.54, 4.2, 0.28, 250.0
 FINAL_DZC = (50.0, 40.0)      # dead-zone compensation (fwd, rev) ~90 % of breakaway
 
 

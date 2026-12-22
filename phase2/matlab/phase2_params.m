@@ -28,8 +28,10 @@ P.q_pwm   = 1;                 % PWM resolution (analogWrite)     [PWM]
 
 % ---- Controller (runs on the Arduino every Ts) -----------------------------
 P.Ts      = 0.01;        % sample period                    [s]
-P.Kp      = 9;           % proportional gain                [PWM/deg]
-P.Ki      = 5;           % integral gain                    [PWM/(deg s)]
+%  PID zeros at -30 and -0.5 1/s with Kd = 0.28 (zeros_design.m):
+%  Kp = Kd*(30 + 0.5),  Ki = Kd*30*0.5
+P.Kp      = 8.54;        % proportional gain                [PWM/deg]
+P.Ki      = 4.2;         % integral gain                    [PWM/(deg s)]
 P.Kd      = 0.28;        % derivative gain                  [PWM s/deg]
 P.Nf      = 250;         % derivative filter coefficient    [rad/s]
 P.DZC_fwd = 50;          % dead-zone compensation, forward  [PWM] (~90 % of 55)

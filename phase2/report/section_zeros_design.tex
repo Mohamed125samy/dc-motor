@@ -1,52 +1,113 @@
-% PID design by zero placement. Ready to replace the subsection "Tuning in Simulation" of
-% Phase2_Report.tex:   \input{section_zeros_design.tex}
-% Numbers, table and figure: phase2/analysis/zeros_design.py (Simulink: phase2/matlab/zeros_design.m)
-\subsection{PID Design: Placing the Zeros and Sweeping $K_d$}
+% PID design: two zeros and one gain (Section 4.5, included by Phase2_Report.tex).
+% Numbers, table and figure: phase2/analysis/zeros_design.py    Same sweep in Simulink: phase2/matlab/zeros_design.m
+\subsection{PID Design: Two Zeros and One Gain}
 \label{sec:zeros}
-\textbf{Two zeros and one gain.} Written over a common denominator, the PID is
+Five steps lead from the motor model (\ref{eq:G}) and the limits of Section~\ref{sec:intro} to every constant of
+the controller. The formulas use the linear model, so each result was also checked in the full simulation
+(saturation, dead zone, compensation, encoder counts and 10~ms sampling). Table~\ref{tab:zsummary} lists the results.
+
+\paragraph{Step 1: write the PID with zeros.} Over a common denominator
 \begin{equation}
-C(s) = K_p + \frac{K_i}{s} + K_d s = K_d\,\frac{(s+z_1)(s+z_2)}{s},
-\qquad K_p = K_d\,(z_1+z_2),\qquad K_i = K_d\,z_1 z_2 .
+C(s) = K_p + \frac{K_i}{s} + K_d s = \frac{K_d s^2 + K_p s + K_i}{s} = K_d\,\frac{(s+z_1)(s+z_2)}{s}.
+\end{equation}
+Multiplying out gives $(s+z_1)(s+z_2) = s^2 + (z_1+z_2)s + z_1z_2$. Comparing the coefficients,
+\begin{equation}
+K_p = K_d\,(z_1+z_2),\qquad K_i = K_d\,z_1z_2 .
 \label{eq:zeros}
 \end{equation}
-Choosing the three gains is therefore the same as choosing two zeros and one gain. The zeros fix the shape
-of the root locus; $K_d$ then moves the closed-loop poles along it.
+Choosing three gains is therefore the same as choosing two zeros and one gain. This is easier, because each of them
+has its own task: $z_1$ sets the damping, $z_2$ the integral action and $K_d$ the strength of the loop.
 
-\textbf{Large zero, $z_1 = 30$.} This zero belongs to the derivative action and decides when the controller
-starts to brake: the P and D terms cancel when the remaining error is $e = \dot\theta/z_1$. Leaving out
-the slow integral part, the plant $G(s) = g/[s(s+a)]$ with $a = \plantA$ gives
+\paragraph{Step 2: the large zero, $z_1 = 30$.} The integral action is slow and is left out for now (Step~3 shows that
+this is allowed). With $C(s) = K_d(s+z_1)$ the characteristic equation $1 + C(s)G(s) = 0$ becomes
 \begin{equation}
-s^2 + (a + gK_d)\,s + gK_d z_1 = 0,\qquad
-\zeta = \frac{a + gK_d}{2\sqrt{gK_d z_1}},\qquad
-\zeta_{\min} = \sqrt{\frac{a}{z_1}}\;\;\text{at } gK_d = a .
+s(s+a) + gK_d(s+z_1) = s^2 + (a+gK_d)\,s + gK_dz_1 = 0 .
 \end{equation}
-We want $\zeta \ge 0.707$ for every $K_d$, so that the gain can be chosen freely afterwards. This requires
-$z_1 \le 2a = 29.9$, hence $z_1 = 30$ ($\zeta_{\min} = 0.706$). In Figure~\ref{fig:zeros}(a) the locus is a
-circle around $-30$ that just touches the $\zeta = 0.707$ lines. A smaller zero gives more damping but less
-proportional action: in simulation (with $K_d = 0.30$) $z_1 = 15$, 20 and 25 settled too slowly. With
-$z_1 = 35$ and 40 the phase margin dropped to $41.8\deg$ and $38.2\deg$.
+Comparing with $s^2 + 2\zeta\omega_n s + \omega_n^2$ gives $\omega_n^2 = gK_dz_1$ and $2\zeta\omega_n = a + gK_d$, so
+\begin{equation}
+\zeta = \frac{a+gK_d}{2\sqrt{gK_dz_1}} = \frac12\sqrt{\frac{a}{z_1}}\left(q + \frac1q\right),
+\qquad q = \sqrt{\frac{gK_d}{a}} .
+\end{equation}
+$K_d$ is not known yet, so $z_1$ is chosen for the worst case. A positive number plus its reciprocal is never less
+than~2, and it is exactly 2 for $q = 1$. The smallest damping is therefore $\zeta_{\min} = \sqrt{a/z_1}$, at $gK_d = a$
+($K_d = 0.13$). How much damping is needed follows from the overshoot: the step response of a pole pair has its first
+peak at $t = \pi/(\omega_n\sqrt{1-\zeta^2})$, and by then its oscillation has decayed to
+$e^{-\zeta\omega_nt} = e^{-\pi\zeta/\sqrt{1-\zeta^2}}$. Setting this to 5\% gives
+$\zeta/\sqrt{1-\zeta^2} = \ln 20/\pi = 0.954$, that is $\zeta = 0.690$. The condition is
+\begin{equation}
+\sqrt{\frac{a}{z_1}} \ge 0.690 \quad\Rightarrow\quad z_1 \le \frac{\plantA}{0.690^2} = 31.4 .
+\end{equation}
+With such a zero the poles are well damped for \emph{every} $K_d$. Below the limit a larger zero is better, because
+$K_p = K_d(z_1+z_2)$ grows with it and $K_p$ has to overcome friction. We took $z_1 = 30$, which is also twice the
+motor pole ($2a = 29.9$) and gives $\zeta_{\min} = 0.706$. Figure~\ref{fig:zeros}(a) shows the same: eliminating $gK_d$
+from the sum $-(a+gK_d)$ and the product $gK_dz_1$ of the two poles $\sigma \pm j\omega$ gives the circle
+$(\sigma+z_1)^2 + \omega^2 = z_1(z_1-a)$, and it just touches the lines $\zeta = 0.707$.
 
-\textbf{Small zero, $z_2 = 0.5$.} The integral action adds a pole at $s = 0$, which costs phase. The zero is
-placed next to it so that the two almost cancel during the transient. The value 0.5 is 30 times smaller than
-the motor pole and costs only $0.7\deg$ of phase at the crossover frequency. It should not be smaller than
-necessary, because $K_i$ is proportional to $z_2$ and the integral term removes the error left by friction.
-In simulation $z_2 = 0.1$, 0.25 and 0.5 met the specification, while 0.75 and above took longer than 0.5~s to
-settle. The largest value that passed was used, because it gives the strongest integral action.
+\emph{What the formula leaves out.} It counts only the poles. The closed loop also has zeros at $-z_1$ and $-z_2$, and
+they raise the overshoot of small steps, which hardly saturate the PWM: $\linOSz\%$ in the linear loop
+(Section~\ref{sec:reduction}) and 1.3 to $1.7\deg$ for steps of $5\deg$ to $10\deg$ in the full simulation. Our specification
+covers only the four large steps of the assignment. There the P term alone saturates the PWM as long as the error is
+above $\satErr\deg$, and what matters is whether the motor can brake in time. The P and D terms cancel when
+$K_dz_1e = K_d\dot\theta$, that is at $e = \dot\theta/z_1$; closer to the target the PID brakes. To follow this line into the
+target the speed must fall at the rate $z_1\dot\theta$ (differentiate the line and use $\dot e = -\dot\theta$). The motor
+equation $\ddot\theta = -a\dot\theta + gu$ allows at most $a\dot\theta + gU$, where $U \approx 205$~PWM is the reverse voltage left
+after the dead zone. The worst case is the top speed $\dot\theta = gU/a$: there the limit is $2a\dot\theta$, so
+$z_1 \le 2a$, the same value again.
 
-\textbf{Sweep of $K_d$.} With both zeros fixed only $K_d$ is unknown, with $K_p = 30.5\,K_d$ and
-$K_i = 15\,K_d$. $K_d$ was increased from 0.05 to 0.50 in steps of 0.01. For each value the four steps of the
-performance matrix were simulated with saturation, dead zone, compensation and encoder counts, and the
-margins of the sampled loop were computed (Table~\ref{tab:zeros}, Figure~\ref{fig:zeros}(b) and (c)).
+\emph{Check.} In the simulation with $K_d = 0.28$, zeros from 20 to 29 settle too slowly ($t_s \ge 0.77$~s) and from 33 on
+the phase margin is below $45\deg$. The values 30, 31 and 32 meet every requirement.
+
+\paragraph{Step 3: the small zero, $z_2 = 0.5$.} \emph{Why an integral term?} The compensation is 5~PWM smaller than the
+dead zone (Step~5) and the command is rounded to whole numbers, so the shaft moves only if the PID output exceeds 5.5~PWM.
+An error of three counts ($0.72\deg$) gives $K_pe = 6.2$~PWM and is corrected; two counts ($0.48\deg$) give 4.1~PWM and
+may remain. With more friction than we measured, more remains: if the dead zone is 5~PWM wider, P and D alone
+leave $0.96\deg$ for good. The integral term grows as long as there is an error, so it moves the shaft in the end.
+
+\emph{What does it cost?} At rest the motor needs no PWM, so the integral term must return to zero. It is $K_i$ times the
+area under the error curve, so this area must be zero: what is collected on the way up has to be given back by an
+overshoot. The area is the Laplace transform of the error at $s = 0$. For a unit step and the loop of Step~2,
+\begin{equation}
+\int_0^\infty\! e\,dt = E(0) = \left.\frac1s\cdot\frac{1}{1+C(s)G(s)}\right|_{s=0}
+= \left.\frac{s+a}{s(s+a)+gK_d(s+z_1)}\right|_{s=0} = \frac{a}{gK_dz_1} .
+\end{equation}
+The overshoot decays slowly, because one closed-loop pole ends at the zero $-z_2$ of the PID (here it is at
+$-\pReal$). It has the form $A\,e^{-z_2t}$ with the area $A/z_2$. Equal areas give, for $K_d = 0.28$,
+\begin{equation}
+A = \frac{a}{gK_dz_1}\,z_2 = 0.0155\,z_2 = 1.55\%\cdot z_2\quad\text{of the step} .
+\end{equation}
+This tail decays over seconds (time constant $1/z_2$), and friction can hold the shaft on the way back. We therefore
+do not count on its decay within the 0.5~s allowed for settling. It must lie inside the $\pm2\%$ band from the start,
+together with the two counts that friction can hold ($0.48\deg$, or 1.07\% of the $45\deg$ step):
+\begin{equation}
+1.55\,z_2 + 1.07 \le 2 \quad\Rightarrow\quad z_2 \le 0.60 .
+\end{equation}
+Below the limit a larger zero is again better, because $K_i = K_dz_1z_2$ removes the friction error faster. We took
+$z_2 = 0.5$. With the wider dead zone above, the error is then at most $0.48\deg$ after 3~s and $0.24\deg$ after 6~s.
+
+\emph{Check.} $z_2$ was simulated in steps of 0.05. Every value up to 0.60 meets the requirements; 0.65 is the first that
+does not ($t_s = 0.61$~s), 0.70 and 0.75 pass, and from 0.80 on every value fails. Leaving the integral term out of Step~2 was allowed: it moves the main poles only from
+$-23.55 \pm j20.25$ to $-\pRe \pm j\pIm$ and costs only $0.7\deg$ of phase margin.
+
+\paragraph{Step 4: the sweep of $K_d$.} Now only $K_d$ is unknown: $K_p = 30.5\,K_d$ and $K_i = 15\,K_d$. It was increased from
+0.05 to 0.50 in steps of 0.01. For each value the four steps were simulated and the margins of the sampled loop
+were calculated (Table~\ref{tab:zeros}, Figure~\ref{fig:zeros}(b) and~(c)).
 \begin{itemize}
-  \item Below $K_d = 0.27$ the shaft stops just outside the $\pm2\%$ band and the integral term needs about
-        1~s or more to bring it back, so $t_s > 0.5$~s.
-  \item Above $K_d = 0.31$ the phase margin is below $45\deg$.
-  \item Between 0.27 and 0.31 every requirement is met. We chose $K_d = 0.30$: only 0.30 and 0.31 also met
-        the specification on the data-driven motor model of Section~\ref{sec:simhw}, and 0.30 has the larger
-        phase margin.
+  \item \textbf{Lower limit 0.27: settling time.} Below it the braking is too weak and the shaft stops four or more
+        counts past the target. Four counts are $0.96\deg$, outside the $\pm0.9\deg$ band of the $45\deg$ steps. With
+        $K_d = 0.26$ the shaft rests there 0.17~s after the step. Friction (5.5~PWM) and the integral term collected on
+        the way up (4.88~PWM) hold it against $K_pe = 7.63$~PWM. The missing $5.5 + 4.88 - 7.63 = 2.75$~PWM must come
+        from the integral term, which falls by $K_ie = 3.75$~PWM per second. This takes 0.73~s, so the shaft moves
+        again after 0.90~s; the simulated settling time is 0.92~s.
+  \item \textbf{Upper limit 0.31: phase margin.} It is $180\deg$ plus the phase of the loop at the crossover frequency
+        $\omega_c$, where the loop gain is~1 (Figure~\ref{fig:bode}). For $K_d = 0.28$, $\omega_c = \wcd$~rad/s. The integrator of
+        the motor gives $-90\deg$, the motor pole $-\arctan(\omega_c/a) = -70.2\deg$, and sample and hold, which delays the
+        signal by half a period, $-\omega_cT_s/2 = -11.9\deg$. The PID gives
+        $\arctan(\omega_c/z_1) + \arctan(\omega_c/z_2) - 90\deg = 53.5\deg$, less $14.1\deg$ for the filter and the sampling of its D
+        term. Together, $180 - 90 - 70.2 - 11.9 + 53.5 - 14.1 = 47.3\deg$. A larger $K_d$ moves $\omega_c$ up, where
+        sampling and the filter cost more phase, about $0.7\deg$ per 0.01.
+  \item \textbf{Choice 0.28.} Of the five values that meet every requirement it has the shortest settling time (0.18~s in
+        the slowest step), and a larger phase margin than 0.29, 0.30 and 0.31.
 \end{itemize}
-These limits are approximate. Near them, passing or failing is decided by one encoder count ($0.24\deg$),
-so any $K_d$ close to 0.3 behaves practically the same.
 
 \begin{figure}[H]
 \centering
@@ -70,20 +131,57 @@ $K_d$ & $K_p$ & $K_i$ & PM [deg] & GM [dB] & $OS$ [\%] & $t_s$ [s] & $|e_{ss}|$ 
 \end{tabular}
 \end{table}
 
-\textbf{Remaining constants.}
-\begin{itemize}
-  \item $K_p = 0.30\,(30 + 0.5) = 9.15$ and $K_i = 0.30 \times 30 \times 0.5 = 4.5$, from (\ref{eq:zeros}).
-  \item $N = 250$~rad/s (derivative filter). A lower $N$ filters more encoder noise but delays the D action.
-        Of the values tested (50 to 1000), 250 is the lowest that keeps the phase margin above $45\deg$; 200
-        gives $44.3\deg$. With the filter the large zero moves from $-30$ to $-26.7$, which is included in
-        the margins of Table~\ref{tab:zeros}.
-  \item Dead-zone compensation 50/40~PWM: about 90\% of the measured breakaway values 55/45.
-  \item PID output limits: $255 - 50 = 205$ and $255 - 40 = 215$~PWM.
-  \item $T_s = 10$~ms, as in the Phase~1 recordings: about 14 samples per period at the crossover frequency
-        (44~rad/s).
-\end{itemize}
-The root locus is linear theory, and the PWM saturates during the large steps. It was therefore used only to
-place the zeros; $K_d$ was chosen from the full simulation.
+\begin{figure}[H]
+\centering
+\includegraphics{figures/fig_bode.pdf}
+\caption[Open-loop Bode plot with stability margins]{Open-loop Bode plot of the final design with stability margins.}
+\label{fig:bode}
+\end{figure}
 
-\todo{These numbers were computed with \file{zeros\_design.py}. Run \file{zeros\_design.m} to repeat the sweep in
-Simulink, and use the Simulink values if they differ.}
+\paragraph{Step 5: the other constants.} With $K_d$ and both zeros known, equation (\ref{eq:zeros}) gives the other two gains:
+\begin{equation}
+K_p = K_d(z_1+z_2) = 0.28 \times 30.5 = 8.54,\qquad K_i = K_dz_1z_2 = 0.28 \times 15 = 4.2 .
+\end{equation}
+The constants around the PID were chosen as follows.
+\begin{itemize}
+  \item \textbf{Filter $N = 250$~rad/s.} The calculation of Step~4 with other values of $N$ shows that a phase margin of $45\deg$
+        needs $N \ge 183$. A larger $N$ lets more encoder noise through: one count $q = 0.24\deg$ makes the D term jump by
+        $K_dNq/(1+NT_s) = 4.8$~PWM with $N = 250$ and by $K_dq/T_s = 6.7$~PWM without a filter.
+  \item \textbf{Sampling period $T_s = 10$~ms}, as in the Phase~1 recordings. The same calculation gives a phase margin of $57\deg$ at 5~ms and
+        $28\deg$ at 20~ms; $45\deg$ needs $T_s \le 11.2$~ms.
+  \item \textbf{Compensation 50/40~PWM.} It must be smaller than the dead zone 55/45, otherwise the smallest PID output
+        moves the shaft and it hunts around the target. It must also be large enough for the P term to correct three
+        counts: $55.5 - 6.2 = 49.3$ forward and 39.3 in reverse. We took the smallest round values that satisfy this, which
+        keeps the largest distance from hunting.
+  \item \textbf{Limits of the PID output:} $255 - 50 = 205$ and $255 - 40 = 215$~PWM.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Where each constant comes from.}
+\label{tab:zsummary}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Constant & Decided by & Allowed & Chosen\\
+\midrule
+$z_1$ & damping $\zeta \ge 0.690$ for every $K_d$ & $\le 31.4$ & 30\\
+$z_2$ & overshoot tail inside the $\pm2\%$ band & $\le 0.60$ & 0.5\\
+$K_d$ & settling time $\le 0.5$~s, phase margin $\ge 45\deg$ & 0.27 to 0.31 & 0.28 (fastest)\\
+$K_p$ & $K_d(z_1+z_2)$ & & 8.54\\
+$K_i$ & $K_d z_1z_2$ & & 4.2\\
+$N$ & phase margin $\ge 45\deg$ & $\ge 183$~rad/s & 250~rad/s\\
+$T_s$ & phase margin $\ge 45\deg$ & $\le 11.2$~ms & 10~ms\\
+compensation & no hunting; P term corrects three counts & 49.3 to 55 / 39.3 to 45 & 50/40\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{How exact are these limits?} Close to a limit, one encoder count decides between passing and failing. The choice
+was made on the validated Phase~1 model. On the data-driven motor model of Section~\ref{sec:simhw}, $K_d = 0.28$ misses
+one requirement: the $90\deg\!\to\!180\deg$ step ends $\hwmAbsEssC\deg$ from the target. $K_d = 0.30$ and 0.31 with the same
+zeros meet every requirement on both models. They are the next values to try if the shaft stops too far from the
+target on the hardware.
+
+\todo{The sweep was calculated with \file{zeros\_design.py}. Run \file{zeros\_design.m} to repeat it in Simulink, and use the
+Simulink values if they differ.}

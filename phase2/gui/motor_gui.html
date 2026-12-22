@@ -118,8 +118,8 @@
     <div class="card">
       <h2>Controller</h2>
       <div class="row">
-        <div class="field"><label for="kp">Kp [PWM/°]</label><input id="kp" type="number" step="0.1" min="0" value="9"></div>
-        <div class="field"><label for="ki">Ki [PWM/(°·s)]</label><input id="ki" type="number" step="0.5" min="0" value="5"></div>
+        <div class="field"><label for="kp">Kp [PWM/°]</label><input id="kp" type="number" step="0.01" min="0" value="8.54"></div>
+        <div class="field"><label for="ki">Ki [PWM/(°·s)]</label><input id="ki" type="number" step="0.01" min="0" value="4.2"></div>
         <div class="field"><label for="kd">Kd [PWM·s/°]</label><input id="kd" type="number" step="0.01" min="0" value="0.28"></div>
         <div class="field"><label for="nf">N [rad/s]</label><input id="nf" type="number" step="10" min="1" value="250"></div>
       </div>
@@ -127,10 +127,10 @@
         <button id="btnGains" class="primary">Apply gains</button>
         <select id="preset" aria-label="Gain preset" style="width:auto">
           <option value="">Presets…</option>
-          <option value="9,0,0,250,0,0">Trial 1 · P only</option>
-          <option value="9,0,0.28,250,0,0">Trial 2 · PD</option>
-          <option value="9,5,0.28,250,0,0">Trial 3 · PID (no compensation)</option>
-          <option value="9,5,0.28,250,50,40">Trial 4 · PID + dead-zone comp. (final)</option>
+          <option value="8.54,0,0,250,0,0">Trial 1 · P only</option>
+          <option value="8.54,0,0.28,250,0,0">Trial 2 · PD</option>
+          <option value="8.54,4.2,0.28,250,0,0">Trial 3 · PID (no compensation)</option>
+          <option value="8.54,4.2,0.28,250,50,40">Trial 4 · PID + dead-zone comp. (final)</option>
         </select>
       </div>
       <div class="row">
@@ -337,7 +337,7 @@ class DemoTransport {
   constructor(onLine, onClose) { this.onLine = onLine; this.onClose = onClose; this.timer = null; }
   async open() {
     const fw = this.fw = {
-      KS: 1496 / 360, kp: 9, ki: 5, kd: 0.28, n: 250, dzf: 50, dzr: 40, TS: 0.01,
+      KS: 1496 / 360, kp: 8.54, ki: 4.2, kd: 0.28, n: 250, dzf: 50, dzr: 40, TS: 0.01,
       count: 0, spDeg: 0, spCnt: 0, iTerm: 0, dTerm: 0, ePrev: 0, uPid: 0, pwm: 0,
       enabled: true, streaming: true, tick: 0,
     };

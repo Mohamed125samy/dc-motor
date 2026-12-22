@@ -42,7 +42,6 @@
 \makeatletter\newcommand{\rowsfrom}[1]{\@@input #1 }\makeatother
 
 \input{generated/numbers.tex}
-\input{generated/tuning.tex}
 \input{generated/hwflags.tex}
 
 % ---------------------------------------------------------------- placeholders
@@ -117,14 +116,18 @@ open-loop model of the motor. Phase~2 closes the loop:
         the GUI 100 times per second for plotting and for computing the performance metrics.
 \end{enumerate}
 
-\paragraph{Design specification.} The course asks for the overshoot $OS\%$ and the settling
+\paragraph{Design specification.} The assignment asks for the overshoot $OS\%$ and the settling
 time $t_s$ of the steps $0\deg\!\to\!45\deg$, $45\deg\!\to\!90\deg$, $90\deg\!\to\!180\deg$ and
-$180\deg\!\to\!30\deg$. We designed for
+$180\deg\!\to\!30\deg$, but it gives no limits for them. We set our own:
 \begin{center}
-$OS \le 5\%$, \qquad $t_s(2\%) \le 0.5$~s, \qquad $|e_{ss}| \le 0.5\deg$ (two encoder counts)
+$OS \le 5\%$, \qquad $t_s(2\%) \le 0.5$~s, \qquad $|e_{ss}| \le 0.5\deg$
 \end{center}
-for all four steps, with a discrete phase margin of at least $45\deg$ and a gain margin of at
-least 10~dB on the validated Phase~1 model.
+for all four steps, with a phase margin of at least $45\deg$ and a gain margin of at
+least 10~dB for the sampled loop on the validated Phase~1 model. The reasons are: 5\% of the smallest step is only
+$2.3\deg$ on the protractor; 0.5~s is about three times the shortest possible time for the longest step
+(0.18~s at full voltage); $0.5\deg$ is two encoder counts. The margins are a reserve for differences between the
+model and the motor: $45\deg$ allows 19~ms of additional delay in the loop, almost two sampling periods, and 10~dB
+allows three times the loop gain.
 
 \paragraph{Changes since Phase 1.} (i) The encoder is decoded in full quadrature ($\times4$, both
 edges of both channels), giving $1496$ counts per output revolution ($0.24\deg$ resolution
@@ -345,9 +348,9 @@ that the final command spans exactly $\pm255$ and the anti-windup sees the real 
 
 \textbf{At rest} the PID output is small but not exactly zero. In the simulated holds $u$ stays
 between $\restUlo$ and $+\restUhi$~PWM, mostly the integral term, and the compensation raises the
-command to $\restPWMlo$--$\restPWMhi$~PWM in magnitude. This is below the breakaway PWM, so friction
-holds the shaft; on the Phase~1 model it can still move by one or two counts ($\restMove\deg$). The
-PID without compensation is Trial~3 in Section~\ref{sec:tuning}.
+command to $\restPWMlo$--$\restPWMhi$~PWM in magnitude. This does not exceed the breakaway PWM (55 forward, 45 in
+reverse), so friction holds the shaft\ifdim\restMove pt>0pt ; it can still move by $\restMove\deg$\else: it did not move
+during the last 0.5~s of the holds\fi. The PID without compensation is Trial~3 in Section~\ref{sec:tuning}.
 
 \todo{The assignment says the motor should settle because the PID output itself goes to zero. Ask the
 instructor whether the dead-zone compensation is accepted. If it is not, use compensation 0/0 (GUI
@@ -477,27 +480,11 @@ $\approx\linMaxStep\deg$ for which the PWM stays unsaturated, and their overshoo
 \label{fig:clverify}
 \end{figure}
 
-\subsection{Tuning in Simulation}
-\label{sec:tuning}
-The gains come from a numerical search (\file{phase2/analysis/tune\_pid.py}) on the model with
-saturation, dead zone, quantization and 10~ms sampling:
-\begin{enumerate}
-  \item \tuneTried{} combinations of $K_p$, $K_i$, $K_d$, $N$ and compensation were tried. Those with at
-        least $45\deg$ phase margin and 10~dB gain margin on the sampled loop $C(z)\,G_{zoh}(z)$, and at
-        most 5\% overshoot in the four steps, were kept: \tuneFeasible{} designs.
-  \item These were ranked by settling time and final error, on the Phase~1 model and on the data-driven
-        model of Section~\ref{sec:simhw} with its parameters varied.
-  \item The selected design is number \tuneRank{} of \tuneFeasible{} in this ranking; the designs near the
-        top are practically equivalent. It has a phase margin of $\PMd\deg$ at $\wcd$~rad/s and a gain
-        margin of $\GMd$~dB (Figure~\ref{fig:bode}; continuous loop: $\PMc\deg$).
-\end{enumerate}
-The terms play these roles. $K_p$ sets the end of the motion, because the PWM saturates for errors
-larger than $\Ulim/K_p \approx 23\deg$. $K_d$ brakes the shaft before the target; its ratio to $K_p$
-sets where braking starts ($e \approx (K_d/K_p)\,\dot\theta$). $K_i$ removes the error left by friction;
-a small value is enough because the plant already contains an integrator. The dead-zone compensation
-removes the slow creep inside the dead zone.
+\input{section_zeros_design.tex}
 
-Figure~\ref{fig:simtrials} and Table~\ref{tab:simtrials} show four tuning trials for a
+\subsection{Tuning Trials in Simulation}
+\label{sec:tuning}
+Figure~\ref{fig:simtrials} and Table~\ref{tab:simtrials} show what each term adds, for a
 $0\deg\!\to\!90\deg$ step. With P only the shaft overshoots by $\simTrialOSA\%$; adding D removes
 the oscillation but the motor stops $\simTrialAbsEssB\deg$ beyond the target, inside the dead zone;
 adding I slowly removes this error ($t_s = \simTrialTsC$~s); the dead-zone compensation gives a
@@ -506,20 +493,6 @@ suitable and is used in the rest of the report:
 \begin{center}
 \fcolorbox{navy}{navy!5}{\begin{tabular}{c}$K_p = \Kp$~PWM/deg,\quad $K_i = \Ki$~PWM/(deg$\cdot$s),\quad $K_d = \Kd$~PWM$\cdot$s/deg,\\ $N = \Nf$~rad/s,\quad dead-zone compensation $\DZCf/\DZCr$~PWM (forward/reverse)\end{tabular}}
 \end{center}
-
-\begin{figure}[H]
-\centering
-\includegraphics{figures/fig_bode.pdf}
-\caption[Open-loop Bode plot with stability margins]{Open-loop Bode plot of the final design with stability margins.}
-\label{fig:bode}
-\end{figure}
-
-\begin{figure}[H]
-\centering
-\includegraphics{figures/fig_sim_trials.pdf}
-\caption[Tuning trials in simulation]{Tuning trials in simulation, $0\deg\!\to\!90\deg$ (green band: $\pm2\%$).}
-\label{fig:simtrials}
-\end{figure}
 
 \begin{table}[H]
 \centering
@@ -534,6 +507,13 @@ Trial & $K_p$ & $K_i$ & $K_d$ & comp. & $e_{ss}$ [deg] & $t_r$ [s] & $OS$ [\%] &
 \bottomrule
 \end{tabular}
 \end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics{figures/fig_sim_trials.pdf}
+\caption[Tuning trials in simulation]{Tuning trials in simulation, $0\deg\!\to\!90\deg$ (green band: $\pm2\%$).}
+\label{fig:simtrials}
+\end{figure}
 
 \subsection{Simulated Responses and Performance Matrix}
 \label{sec:simmatrix}
@@ -620,19 +600,19 @@ Trial & $K_p$ & $K_i$ & $K_d$ & comp. & $e_{ss}$ [deg] & $t_r$ [s] & $OS$ [\%] &
 \toprule
 Trial & $K_p$ & $K_i$ & $K_d$ & comp. & $e_{ss}$ [deg] & $t_r$ [s] & $OS$ [\%] & $t_s$ [s]\\
 \midrule
-1 & 9 & 0 & 0 & 0/0 & \hwcell & \hwcell & \hwcell & \hwcell\\
-2 & 9 & 0 & 0.28 & 0/0 & \hwcell & \hwcell & \hwcell & \hwcell\\
-3 & 9 & 5 & 0.28 & 0/0 & \hwcell & \hwcell & \hwcell & \hwcell\\
-4 & 9 & 5 & 0.28 & 50/40 & \hwcell & \hwcell & \hwcell & \hwcell\\
+1 & 8.54 & 0 & 0 & 0/0 & \hwcell & \hwcell & \hwcell & \hwcell\\
+2 & 8.54 & 0 & 0.28 & 0/0 & \hwcell & \hwcell & \hwcell & \hwcell\\
+3 & 8.54 & 4.2 & 0.28 & 0/0 & \hwcell & \hwcell & \hwcell & \hwcell\\
+4 & 8.54 & 4.2 & 0.28 & 50/40 & \hwcell & \hwcell & \hwcell & \hwcell\\
 \bottomrule
 \end{tabular}
 \end{table}
 \fi
 \todo{For each trial write one or two sentences on what changed (as for the simulation in
 Section~\ref{sec:tuning}) and state the most suitable gains. If the hardware needs different gains,
-tune them live in the GUI (\emph{Apply gains}) -- typical adjustments: pointer stops 1--2$\deg$
-short $\Rightarrow$ raise $K_i$ or the compensation towards 55/45; buzzing or hunting around the
-set-point $\Rightarrow$ lower the compensation or $K_d$; overshoot $\Rightarrow$ raise $K_d$ or lower $K_p$.}
+tune them live in the GUI (\emph{Apply gains}) and keep the zeros: change $K_d$ and use $K_p = 30.5\,K_d$,
+$K_i = 15\,K_d$. Pointer stops too far from the target or overshoots $\Rightarrow$ $K_d = 0.30$ or 0.31; still too far
+$\Rightarrow$ compensation 52/43; hunting around the set-point $\Rightarrow$ lower compensation.}
 
 \subsection{Final Response after Tuning}
 \ifhwfinal
@@ -744,12 +724,13 @@ Table~\ref{tab:matrix}:
 \end{itemize}
 Running the same closed loop with the data-driven model (refitted to all four logs:
 $A = \hwA$~s$^{-1}$, $\omega_{\max} = \hwW$~rad/s, $c = \hwC$~rad/s$^2$) instead of the Phase~1 model gives
-Table~\ref{tab:modelcmp}: overshoot stays small and settling fast. This depends on the motor, though.
+Table~\ref{tab:modelcmp}: overshoot stays small and settling fast, but the $90\deg\!\to\!180\deg$ step ends
+$\hwmAbsEssC\deg$ from the target instead of at most $0.5\deg$. The result also depends on the motor.
 With drive strength, friction, breakaway PWM or top speed changed by 10--30\% (\robTotal{} cases
 including the nominal one, \file{tune\_pid.py}) the overshoot did not exceed $\robOSmax\%$, but only \robMeet{} of the \robTotal{} cases met
 the whole specification: the shaft stopped up to $\robEssMax\deg$ from the target or took up to
 $\robTsMax$~s to settle, and \robNever{} of the steps did not settle within 3~s. The gains are therefore a
-starting point for the hardware, where $K_i$ and the compensation may need adjusting. The model was
+starting point for the hardware, where $K_d$ (with the same zeros) and the compensation may need adjusting. The model was
 fitted to forward steps at PWM 120--230 only, so its behaviour near standstill and in reverse is an
 assumption.
 
@@ -804,7 +785,7 @@ set-point it is using, so the GUI shows the set-point \emph{echoed by the board}
 \textbf{GUI $\to$ Arduino} & \textbf{Meaning}\\
 \midrule
 \file{S90} & set-point in degrees (0--180)\\
-\file{K9,5,0.28,250} & gains $K_p, K_i, K_d$ and filter $N$\\
+\file{K8.54,4.2,0.28,250} & gains $K_p, K_i, K_d$ and filter $N$\\
 \file{C50,40} & dead-zone compensation forward/reverse (\file{C0,0} = off)\\
 \file{E1} / \file{E0} & enable / disable the motor (disable = shaft free, for zeroing)\\
 \file{Z} & present position becomes $0\deg$\\
@@ -953,7 +934,7 @@ A position loop was designed for the geared DC motor: a discrete PID controller 
 compensation on the Arduino, a quadrature encoder, the L298N driver and a browser GUI for the
 set-point. The closed loop built on the validated Phase~1 model was reduced to a third-order transfer
 function that agrees with the full block diagram, and the gains $K_p = \Kp$, $K_i = \Ki$, $K_d = \Kd$
-with a $\DZCf/\DZCr$~PWM compensation were selected by a numerical search on it. In simulation all four
+with a $\DZCf/\DZCr$~PWM compensation follow from PID zeros at $-30$ and $-0.5$ and a sweep of $K_d$. In simulation all four
 steps of the performance matrix settle within $\simTsmax$~s with at most $\simOSmax\%$ overshoot, with a
 $\PMd\deg$ phase margin and a $\GMd$~dB gain margin on the sampled loop. A data-driven model fitted to
 the Phase~1 open-loop logs suggests that the hardware will differ mainly through the coasting of the

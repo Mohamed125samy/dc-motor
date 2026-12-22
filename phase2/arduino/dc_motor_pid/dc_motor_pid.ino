@@ -21,14 +21,14 @@
  *
  *  The motor is ALWAYS driven by the PID output. There is no "if (|error| < x) stop" rule.
  *  At rest the PID output u is small but not exactly zero (a few PWM, mostly the integral
- *  term). With the compensation the driver then holds about 40-53 PWM, which is below the
- *  breakaway PWM, so friction holds the shaft. C0,0 switches the compensation off (pure PID).
+ *  term). With the compensation the driver then holds about 40-55 PWM, not more than the
+ *  breakaway PWM (55 forward, 45 reverse), so friction holds the shaft. C0,0 switches the compensation off (pure PID).
  *
  *  Serial protocol (115200 baud, one ASCII command per line)
  *  ---------------------------------------------------------
  *   PC -> Arduino
  *     S<deg>               set-point in degrees, 0..180         e.g.  S90   S45.5
- *     K<kp>,<ki>,<kd>[,<N>] PID gains (and derivative filter)    e.g.  K9,5,0.28,250
+ *     K<kp>,<ki>,<kd>[,<N>] PID gains (and derivative filter)    e.g.  K8.54,4.2,0.28,250
  *     C<fwd>,<rev>         dead-zone compensation [PWM]         e.g.  C50,40   (C0,0 = off)
  *     E1 / E0              controller enable / disable (E0 = motor free, shaft can be turned by hand)
  *     Z                    zero: current position becomes 0 deg (set-point is set to 0)
@@ -83,10 +83,11 @@ const float CPR    = CPR_X1 * ENC_DECODING;       // output-shaft counts per rev
 const float KS     = CPR / 360.0;                 // encoder gain Ks [counts/deg]
 
 // ---------------------------------------------------------------------------
-//  CONTROLLER (defaults = final design, phase2/analysis/tune_pid.py)
+//  CONTROLLER (defaults = final design, phase2/analysis/zeros_design.py)
+//  PID zeros at -30 and -0.5 1/s:  Kp = Kd * (30 + 0.5),  Ki = Kd * 30 * 0.5
 // ---------------------------------------------------------------------------
-float Kp = 9.0;          // [PWM / deg]
-float Ki = 5.0;          // [PWM / (deg s)]
+float Kp = 8.54;         // [PWM / deg]
+float Ki = 4.2;          // [PWM / (deg s)]
 float Kd = 0.28;         // [PWM s / deg]
 float Nf = 250.0;        // derivative filter coefficient [rad/s]
 float dzcFwd = 50.0;     // dead-zone compensation, forward [PWM]  (~90 % of 55)

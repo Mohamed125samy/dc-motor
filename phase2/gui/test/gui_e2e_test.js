@@ -63,7 +63,7 @@ async function waitStatus(page, re, ms) {
     check(csv.split("\n").filter((l) => /^[1-4],/.test(l)).length > 1000, "matrix CSV has the step data");
     // trials with presets
     await page.click("#tabTrial");
-    for (const preset of ["9,0,0.28,250,0,0", "9,5,0.28,250,50,40"]) {
+    for (const preset of ["8.54,0,0.28,250,0,0", "8.54,4.2,0.28,250,50,40"]) {
       await page.selectOption("#preset", preset);
       await page.waitForTimeout(400);
       await page.fill("#trFrom", "0"); await page.fill("#trTo", "90"); await page.fill("#trDur", "2.5");
@@ -120,7 +120,7 @@ async function waitStatus(page, re, ms) {
     });
     await page.goto(GUI);
     await page.click("#btnConnect");
-    await page.waitForFunction(() => /Active on Arduino: Kp=9/.test(document.getElementById("activeCfg").textContent), null, { timeout: 8000 });
+    await page.waitForFunction(() => /Active on Arduino: Kp=8\.54, Ki=4\.2, Kd=0\.28/.test(document.getElementById("activeCfg").textContent), null, { timeout: 8000 });
     check(true, "Web Serial path: READY + I line parsed from real firmware");
     await page.waitForFunction(() => Number(document.getElementById("vN").textContent) > 100, null, { timeout: 5000 });
     await page.fill("#spInput", "120"); await page.click("#btnSend");
@@ -130,7 +130,7 @@ async function waitStatus(page, re, ms) {
     await page.fill("#kp", "8"); await page.click("#btnGains");
     await page.waitForFunction(() => /Kp=8,/.test(document.getElementById("activeCfg").textContent), null, { timeout: 3000 });
     check(true, "K command round trip (active gains updated)");
-    await page.fill("#kp", "9"); await page.click("#btnGains");
+    await page.fill("#kp", "8.54"); await page.click("#btnGains");
     await page.waitForTimeout(300);
     await page.fill("#hold", "3");
     await page.click("#btnMatrix");

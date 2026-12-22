@@ -19,7 +19,7 @@ phase2/
   gui/test/                     end-to-end GUI test (Playwright)
   matlab/                       Simulink closed loop (build script), TF reduction, tuning,
                                 performance matrix, simulation-vs-hardware comparison
-  analysis/                     Python simulation of the loop, gain search (tune_pid.py), report figures
+  analysis/                     Python simulation of the loop, PID design (zeros_design.py), report figures
   hardware/protractor.pdf       printable visual sensor (protractor + pointer), 2 directions
   data/hardware/                put the GUI exports here (hw_matrix.csv, hw_trials.csv, hw_final.csv)
   report/Phase2_Report.pdf      Phase 2 report (LuaLaTeX source next to it)
@@ -30,22 +30,26 @@ Project_Description.pdf         the assignment
 ## Final design (simulated with Python on the validated Phase 1 model)
 
 Discrete PID, Ts = 10 ms, x4 quadrature decoding (0.24°/count):
-**Kp = 9 PWM/deg, Ki = 5 PWM/(deg·s), Kd = 0.28 PWM·s/deg, N = 250 rad/s**,
+**Kp = 8.54 PWM/deg, Ki = 4.2 PWM/(deg·s), Kd = 0.28 PWM·s/deg, N = 250 rad/s**,
 dead-zone compensation 50/40 PWM, clamping anti-windup.
+
+The gains follow from two PID zeros and a sweep of Kd (report Section 4.5, `phase2/analysis/zeros_design.py`):
+C(s) = Kd (s + 30)(s + 0.5)/s, so Kp = 30.5 Kd and Ki = 15 Kd.
 
 | Step | OS [%] | ts (2 %) [s] |
 |---|---|---|
 | 0° → 45° | 1.6 | 0.11 |
-| 45° → 90° | 1.1 | 0.11 |
-| 90° → 180° | 0.8 | 0.14 |
-| 180° → 30° | 0.9 | 0.18 |
+| 45° → 90° | 1.6 | 0.12 |
+| 90° → 180° | 1.1 | 0.15 |
+| 180° → 30° | 1.1 | 0.18 |
 
 These are simulation results, not measurements, and they still have to be confirmed in Simulink.
-With the motor parameters changed by 10–30 %, overshoot stayed ≤ 2.7 % but only 4 of 10 cases met
-the whole specification (`tune_pid.py`), so expect to adjust the gains on the bench.
+On a second motor model, fitted to the Phase 1 recordings, the 90° → 180° step ends 0.72° from the target
+(our limit is 0.5°). With its parameters changed by 10–30 %, overshoot stayed ≤ 2.7 % but only 2 of 10
+cases met the whole specification (`tune_pid.py`), so expect to adjust Kd on the bench (guide, Part 7).
 
-Discrete loop: phase margin 45.9° at 42 rad/s, gain margin 13.0 dB.
-Closed loop (ideal PID): T(s) = (32.15 s² + 1033.3 s + 574.1) / (s³ + 47.10 s² + 1033.3 s + 574.1).
+Discrete loop: phase margin 47.3° at 41.5 rad/s, gain margin 13.2 dB.
+Closed loop (ideal PID): T(s) = (32.15 s² + 980.5 s + 482.2) / (s³ + 47.10 s² + 980.5 s + 482.2).
 
 ## Bench procedure (what is left to do)
 

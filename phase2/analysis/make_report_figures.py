@@ -77,10 +77,10 @@ G = m.PIDGains(m.FINAL_KP, m.FINAL_KI, m.FINAL_KD, m.FINAL_N)
 DZC = m.FINAL_DZC
 KS = m.ks_counts_per_deg(4)
 TRIALS = [  # name, gains, compensation
-    ("Trial 1: P only", m.PIDGains(9, 0, 0, 250), (0, 0)),
-    ("Trial 2: PD", m.PIDGains(9, 0, 0.28, 250), (0, 0)),
-    ("Trial 3: PID", m.PIDGains(9, 5, 0.28, 250), (0, 0)),
-    ("Trial 4: PID + dead-zone comp. (final)", m.PIDGains(9, 5, 0.28, 250), (50, 40)),
+    ("Trial 1: P only", m.PIDGains(G.kp, 0, 0, G.n), (0, 0)),
+    ("Trial 2: PD", m.PIDGains(G.kp, 0, G.kd, G.n), (0, 0)),
+    ("Trial 3: PID", G, (0, 0)),
+    ("Trial 4: PID + dead-zone comp. (final)", G, DZC),
 ]
 FINAL_STEP = (0.0, 120.0)
 TRIAL_STEP = (0.0, 90.0)
@@ -115,6 +115,7 @@ def design_numbers():
     mac("Kp", kp, "{:g}"); mac("Ki", ki, "{:g}"); mac("Kd", kd, "{:g}"); mac("Nf", n, "{:g}")
     mac("DZCf", DZC[0], "{:g}"); mac("DZCr", DZC[1], "{:g}")
     mac("Ulim", 255 - DZC[0], "{:g}"); mac("Llim", 255 - DZC[1], "{:g}")
+    mac("satErr", (255 - DZC[0]) / kp, "{:.0f}")        # error above which the P term alone saturates the PWM
     num = g * np.array([kd, kp, ki])
     den = np.array([1.0, a + g * kd, g * kp, g * ki])
     for nm, v in zip(("Tnumtwo", "Tnumone", "Tnumzero"), num):
@@ -359,6 +360,7 @@ def sim_matrix():
         mac("simOS" + lab, met.os_pct, "{:.1f}"); mac("simTs" + lab, met.ts, "{:.2f}")
         mac("simTr" + lab, met.tr, "{:.3f}"); mac("simEss" + lab, met.ess, "{:.2f}")
         mac("hwmOS" + lab, meth.os_pct, "{:.1f}"); mac("hwmTs" + lab, meth.ts, "{:.2f}")
+        mac("hwmAbsEss" + lab, abs(meth.ess), "{:.2f}")
         rows_h.append(f"${th0:.0f}^\\circ\\!\\to\\!{th1:.0f}^\\circ$ & {met.os_pct:.1f} & {met.ts:.2f} & "
                       f"{meth.os_pct:.1f} & {meth.ts:.2f} \\\\")
     (GEN / "model_compare_rows.tex").write_text("\n".join(rows_h) + "\n")
