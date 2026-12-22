@@ -41,17 +41,15 @@ much as the simulation: do Part 6 carefully.
 
 ## Part 1 – Get the files
 
-The work is on the branch `claude/eloquent-edison-ixs5qb` of `Mohamed125samy/dc-motor`. If the
-`main` branch already shows the folders `phase1` and `phase2`, use `main` instead.
+Everything is on the `main` branch of `Mohamed125samy/dc-motor`.
 
-**Option A – download.** On GitHub open the repository, switch the branch selector
-(top left, says `main`) to `claude/eloquent-edison-ixs5qb`, then **Code → Download ZIP**.
+**Option A – download.** On GitHub open the repository, then **Code → Download ZIP**.
 Unzip it somewhere without special characters in the path, e.g. `C:\Projects\dc-motor`.
 
 **Option B – git.**
 
 ```bash
-git clone -b claude/eloquent-edison-ixs5qb https://github.com/Mohamed125samy/dc-motor.git
+git clone https://github.com/Mohamed125samy/dc-motor.git
 ```
 
 Files you will actually use:
